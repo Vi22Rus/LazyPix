@@ -86,4 +86,18 @@ local reg=slots[7].GetRegions
 slots[7].GetRegions=function() return reg(),wait end
 art,id=auto.Read()
 assert(art=="full-7" and id==707,"WAIT cue must mirror its published texture")
+-- GREEN may mark current cue and upcoming spell identically. The visible HUD
+-- caption selects the actual displayed cue when its name is present.
+bridge.lastID=nil
+slots[7].GetRegions=reg
+_G.C_Spell={GetSpellName=function(id)
+    if id==707 then return "Alpha" end
+    return "Other"..id
+end}
+full.GetRegions=function()
+    return {GetText=function() return "GET READY: ALPHA 1.5s" end}
+end
+art,id=auto.Read()
+assert(art=="full-7" and id==707,
+    "GREEN-only HUD must find the real cue from its rendered text")
 print("visual_cue_bridge_test: PASS")
