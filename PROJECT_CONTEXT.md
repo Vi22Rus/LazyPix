@@ -112,3 +112,6 @@
 В `VisualCueBridge.lua` (0.8.45-dev) добавлено чтение публичного состояния CooldownFrame из выбранного ForeCast UI: Full HUD unnamed slot child, Compact .cd, Halo .cd. Положительный оставшийся cooldown, видимый WAIT или опубликованная GET READY подсказка включают существующий тёмный greyOverlay в LazyPix (четвёртое поле Auto.Read). Отсутствие таймера выключает его. Secret значения в бою не раскрываются, игровая проверка обязательна. Исходный ForeCast не изменяется. Откат f99548ab87ad79eb62dd7bcb2627f012f6a61dc2.
 
 **LP-0046 CI:** GitHub Actions run 46364356155 на SHA 0bba6367 завершён SUCCESS, Lua синтаксис/моки прошли. Игровая проверка затемнения пока отсутствует.
+
+## LP-0047 (2026-11-30) — combat cooldown dim fix
+Пользователь сообщил: затемнение на 0.8.45-dev не работает. В 0.8.46-dev `VisualCueBridge.lua` дополнительно читает `C_Spell.GetSpellCooldown(id).isActive` (NeverSecret), когда у исходного CooldownFrame недоступны timestamps; `isOnGCD` не заменяет фактический cooldown source (source использует ignoreGCD=true). Путь к существующему `greyOverlay` прежний. Secret time numbers никогда не сравниваются. Github Actions #46366648725 SUCCESS, в игре новая версия ещё не подтверждена.
