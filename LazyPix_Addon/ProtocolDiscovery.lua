@@ -4,7 +4,7 @@ local Auto = _G.LazyPixAutoConnect
 local Protocol = {}
 _G.LazyPixProtocolDiscovery = Protocol
 local installed, states, objects, diagnostics = {}, {}, {}, {}
-local lateCandidates = {P04={},P05={}}
+local lateCandidates = {P04={},P05={},P06={}}
 local scanStats = {scanned=0, total=0, truncated=false}
 local order = {"P01","P02","P03","P04","P05","P06"}
 
@@ -437,8 +437,12 @@ end
 -- Cache only plausible late-UI owners from the ONE full scan.
 -- No repeated traversal of _G; RefreshLate checks this short, bounded list.
 local function prepareLate(candidates)
-    lateCandidates.P04, lateCandidates.P05 = {}, {}
+    lateCandidates.P04, lateCandidates.P05, lateCandidates.P06 = {}, {}, {}
     for _, obj in ipairs(candidates) do
+        if tableField(obj,"Engine") and tableField(obj,"Button") and
+           tableField(obj,"char") and func(obj,"GetSpellIcon") then
+            lateCandidates.P06[#lateCandidates.P06+1] = obj
+        end
         if func(obj,"GetProfile") and func(obj,"UpdateFrameSize") then
             lateCandidates.P04[#lateCandidates.P04+1] = obj
         end
@@ -467,7 +471,7 @@ local function refreshLateOne(id)
 end
 function Protocol.RefreshLate()
     -- AutoConnect may call this on a slow cadence; never enumerate global tables.
-    for _, id in ipairs({"P04","P05"}) do
+    for _, id in ipairs({"P04","P05","P06"}) do
         local candidate = refreshLateOne(id)
         if candidate and not installed[id] then
             local strategy = strategies[id]
@@ -484,8 +488,8 @@ function Protocol.RefreshLate()
                 end,
                 read=function()
                     if states[id] ~= "registered" then return nil end
-                    local okRead, tex, spellId, dim, cooldown = pcall(strategy.read,candidate)
-                    if okRead then return tex,spellId,dim,cooldown end
+                    local okRead, tex, spellId, dim, cooldown, binding = pcall(strategy.read,candidate)
+                    if okRead then return tex,spellId,dim,cooldown,binding end
                 end,
             })
             if ok then
