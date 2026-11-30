@@ -110,3 +110,5 @@
 
 ## LP-0046 — 2026-11-30: затемнение иконки по countdown
 В `VisualCueBridge.lua` (0.8.45-dev) добавлено чтение публичного состояния CooldownFrame из выбранного ForeCast UI: Full HUD unnamed slot child, Compact .cd, Halo .cd. Положительный оставшийся cooldown, видимый WAIT или опубликованная GET READY подсказка включают существующий тёмный greyOverlay в LazyPix (четвёртое поле Auto.Read). Отсутствие таймера выключает его. Secret значения в бою не раскрываются, игровая проверка обязательна. Исходный ForeCast не изменяется. Откат f99548ab87ad79eb62dd7bcb2627f012f6a61dc2.
+
+**LP-0046 CI:** GitHub Actions run 46364356155 на SHA 0bba6367 завершён SUCCESS, Lua синтаксис/моки прошли. Игровая проверка затемнения пока отсутствует.
