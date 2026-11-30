@@ -94,12 +94,47 @@ local function bindingFor(button, bindingCommand)
     end
     return keyLabel(key)
 end
+-- The visual provider may publish SpellID even when its own showKeys
+-- option is off. Resolve existing action-slot bindings without reading
+-- another rotation engine. This covers 180 game slots and common actionbar
+-- binding commands, including slots without a standard Blizzard button.
+local slotBindings={
+    {1,12,"ACTIONBUTTON"},
+    {61,72,"MULTIACTIONBAR1BUTTON"},
+    {49,60,"MULTIACTIONBAR2BUTTON"},
+    {25,36,"MULTIACTIONBAR3BUTTON"},
+    {37,48,"MULTIACTIONBAR4BUTTON"},
+    {145,156,"MULTIACTIONBAR5BUTTON"},
+    {157,168,"MULTIACTIONBAR6BUTTON"},
+    {169,180,"MULTIACTIONBAR7BUTTON"},
+}
+local function actionKey(slot)
+    local getter=_G.GetBindingKey
+    if type(getter)~="function" then return nil end
+    for _,b in ipairs(slotBindings) do
+        if slot>=b[1] and slot<=b[2] then
+            local key=safeCall(getter,b[3]..(slot-b[1]+1))
+            if key then return keyLabel(key) end
+        end
+    end
+    for _,cmd in ipairs({
+        "CLICK BT4Button"..slot..":Keybind",
+        "CLICK BT4Button"..slot..":LeftButton",
+        "CLICK DominosActionButton"..slot..":HOTKEY",
+        "CLICK DominosActionButton"..slot..":LeftButton",
+    }) do
+        local key=safeCall(getter,cmd)
+        if key then return keyLabel(key) end
+    end
+    local btn=field(_G,"BT4Button"..slot) or field(_G,"DominosActionButton"..slot)
+    if btn then return bindingFor(btn,"") end
+end
 function Keybind.Invalidate()
     dirty=true
 end
 function Keybind.Refresh()
-    -- At most 96 known action buttons on explicit UI/keybinding events.
-    -- No _G traversal, no per-frame scanning, no macro condition evaluation.
+    -- Primary pass: 96 known buttons. Secondary pass: 180 public action
+    -- slots, only on UI/keybinding events. No _G traversal per frame.
     local found, names={},{}
     for _, bar in ipairs(bars) do
         for i=1,12 do
@@ -125,6 +160,21 @@ function Keybind.Refresh()
                         if name and not names[name] then names[name]=key end
                     end
                 end
+            end
+        end
+    end
+    -- Supplement only missing bindings. The original standard-button
+    -- scan retains precedence, preserving previously confirmed behaviour.
+    for slot=1,180 do
+        local kind,actionID=actionInfo(slot)
+        local id=kind=="spell" and actionID or
+            (kind=="macro" and macroSpell(actionID) or nil)
+        if public(id) and type(id)=="number" and id>0 and not found[id] then
+            local key=actionKey(slot)
+            if key then
+                found[id]=key
+                local name=spellName(id)
+                if name and not names[name] then names[name]=key end
             end
         end
     end
