@@ -334,10 +334,12 @@ local strategies = {
         end,
     },
 }
--- P07: identify an already rendered recommendation HUD by repeated
--- direct child frames and published artwork. No name, engine calls or private data.
--- Do not require cooldown children: UI templates/build timing vary by client.
+-- P07: read the currently displayed cue from either the full HUD
+-- or its optional compact window. The producer's Compact preset hides the
+-- full HUD; reading only its invisible 44-slot bar returned no recommendation.
+-- Identify by published visual structure, never by addon/frame names.
 local p07SlotCache=setmetatable({}, {__mode="k"})
+local p07Mini=nil
 local function slotArtwork(frame)
     local getter=field(frame,"GetRegions")
     if type(getter)~="function" then return nil end
@@ -369,8 +371,6 @@ renderedSlots=function(root)
             slots[#slots+1]=child
         end
     end
-    -- The published UI has a repeated pool, not necessarily every slot ready.
-    -- Accept 12-60 structurally valid frames; never rely on live spellID.
     if #slots>=12 and #slots<=60 then
         p07SlotCache[root]=slots
         return slots
@@ -390,7 +390,45 @@ local function publishedKey(frame)
     local ok,key=pcall(getText,fs)
     if ok and public(key) and type(key)=="string" and key~="" and #key<=90 then return key end
 end
+local function miniShape(frame)
+    -- Compact window owns its direct .tex/.cd, a wait font, and a 3-slot
+    -- published next queue. These fields do not require a published spell.
+    local nextSlots=tableField(frame,"next")
+    return func(frame,"IsShown") and func(frame,"GetFrameLevel") and
+        field(frame,"tex") and field(frame,"cd") and field(frame,"wait") and
+        nextSlots and #nextSlots==3
+end
+local function captureMini(frame)
+    local ok,isMini=pcall(miniShape,frame)
+    if ok and isMini then p07Mini=frame return true end
+    return false
+end
+local function refreshMini()
+    if p07Mini then return end
+    local parent=_G.UIParent
+    if not func(parent,"GetChildren") then return end
+    local ok,children=pcall(function() return {parent:GetChildren()} end)
+    if not ok or not children then return end
+    for _,frame in ipairs(children) do
+        if captureMini(frame) then break end
+    end
+end
+local function miniCue(frame)
+    if not frame or not visible(frame) then return nil end
+    local id=spell(field(frame,"spellID"))
+    if not id then return nil end
+    local tex=field(frame,"tex")
+    local getter=field(tex,"GetTexture")
+    if type(getter)~="function" then return nil end
+    local ok,art=pcall(getter,tex)
+    if ok and art~=nil then return art,id,publishedKey(frame) end
+end
 publishedCue=function(root)
+    -- Prefer the compact presentation if it is visible; the full HUD may
+    -- remain populated with stale frames while intentionally hidden.
+    if not p07Mini then refreshMini() end
+    if p07Mini and visible(p07Mini) then return miniCue(p07Mini) end
+    if not visible(root) then return nil end
     local slots=renderedSlots(root)
     if not slots then return nil end
     local ok,parent=pcall(function() return root:GetFrameLevel() end)
@@ -456,7 +494,9 @@ local function enumerate()
         local ok,children=pcall(function() return {_G.UIParent:GetChildren()} end)
         if ok and children then
             for _,frame in ipairs(children) do
-                if renderedSlots(frame) then add(frame) end
+                if captureMini(frame) then
+                    -- Mini is an alternate visual for the same provider.
+                elseif renderedSlots(frame) then add(frame) end
             end
         end
     end
@@ -592,6 +632,8 @@ local function refreshLateOne(id)
     end
 end
 function Protocol.RefreshLate()
+    -- The compact presentation can appear after the initial PLAYER_LOGIN scan.
+    if not p07Mini then refreshMini() end
     -- AutoConnect may call this on a slow cadence; never enumerate global tables.
     for _, id in ipairs({"P04","P05","P06","P07"}) do
         local candidate = refreshLateOne(id)
