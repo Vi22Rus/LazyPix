@@ -162,4 +162,32 @@ local n6, connected6=auto.ConnectionSummary()
 assert(status("P06")=="registered" and n6>=0 and connected6==true,
     "auto should fall back when sequencer is disabled")
 _G.SomeIndependentSequence=nil
+-- LP-0036: independent published slot frames, with no global source names.
+local panel={GetFrameLevel=function() return 5 end}
+local slots={}
+for i=1,44 do
+    local item = {
+        spellID=i==7 and 707 or i+1000,
+        GetFrameLevel=function() return i==7 and 13 or 8 end,
+        GetBackdropBorderColor=function() return 0.26,0.23,0.37,1 end,
+        IsShown=function() return true end,
+        GetRegions=function()
+            return {GetTexture=function() return "published-"..i end}
+        end,
+    }
+    if i==7 then item.keyFS={GetText=function() return "CTRL-7" end} end
+    slots[i]=item
+end
+panel.GetChildren=function() return unpack(slots) end
+_G.AnonymousRotationWindow=panel
+proto.Scan()
+assert(status("P07")=="registered","P07 structural slot detection failed")
+assert(auto.SetPreferred("P07"))
+local artwork7, spell7, _, _, key7=auto.Read()
+assert(artwork7=="published-7" and spell7==707 and key7=="CTRL-7",
+    "P07 must mirror the lit published spell and binding")
+slots[7].spellID=nil
+local noCue, noSpell=auto.Read()
+assert(noSpell~=707,"P07 must not replay stale recommendation")
+_G.AnonymousRotationWindow=nil
 print("protocol_recovery_test: PASS")
