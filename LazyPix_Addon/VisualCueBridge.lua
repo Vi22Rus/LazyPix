@@ -165,12 +165,40 @@ local function haloRead()
     end
     if best then return icon(best),idOf(best),nil,nil,publishedKey(best) end
 end
+-- Full HUD GREEN can highlight both the cue and the "up next" spell.
+-- The rendered HUD caption is the authoritative discriminator when it
+-- includes the published spell name. Never invoke the producer's evaluator.
+local function displayedSpellName(id)
+    local f=_G.C_Spell and _G.C_Spell.GetSpellName or _G.GetSpellInfo
+    if type(f)~="function" then return nil end
+    local ok,name=pcall(f,id)
+    if ok and public(name) and type(name)=="string" and name~="" then
+        return name:upper()
+    end
+end
+local function captionNames(root)
+    local text={}
+    for _,r in ipairs(regions(root)) do
+        local t=call(r,"GetText")
+        if type(t)=="string" and t~="" then text[#text+1]=t:upper() end
+    end
+    return text
+end
+local function cueInCaption(captions,id)
+    local name=displayedSpellName(id)
+    if not name then return false end
+    for _,text in ipairs(captions) do
+        if text:find(name,1,true) then return true end
+    end
+    return false
+end
 local function hudRead()
     local root=source.hud
     if not root then return end
     local base=call(root,"GetFrameLevel")
     if type(base)~="number" then return end
     local best,score=nil,0
+    local captions=captionNames(root)
     for _,f in ipairs(slots) do
         local id=idOf(f)
         if id and shown(f) then
@@ -189,6 +217,7 @@ local function hudRead()
                 end
                 -- A selected GREEN cue and an upcoming GREEN cue can both be
                 -- present. Prefer the already-known cue rather than guessing.
+                if rank==0 and cueInCaption(captions,id) then rank=50 end
                 if rank==0 and Bridge.lastID==id then rank=30 end
             end
             if rank>score then best,score=f,rank end
