@@ -334,9 +334,39 @@ local strategies = {
         end,
     },
 }
--- P07: structurally recognize the existing HUD, not the install name.
--- The producer creates 22 visual slots at load; the available rotation uses
--- a subset. Each slot publishes spellID, tex, cd and its visible frame level.
+-- P07 reads only the visible children of a rendered HUD, never a rotation
+-- evaluator. Its 44 slot frames store spellID; artwork and cooldown are
+-- separate regions/children, NOT fields on the slot frame.
+local function slotArtwork(frame)
+    local getter=field(frame,"GetRegions")
+    if type(getter)~="function" then return nil end
+    local ok,regions=pcall(function() return {getter(frame)} end)
+    if not ok or not regions then return nil end
+    for _,region in ipairs(regions) do
+        local getTexture=field(region,"GetTexture")
+        local getLayer=field(region,"GetDrawLayer")
+        if type(getTexture)=="function" and type(getLayer)=="function" then
+            local okLayer,layer=pcall(getLayer,region)
+            if okLayer and public(layer) and layer=="ARTWORK" then
+                return region
+            end
+        end
+    end
+end
+local function slotCooldown(frame)
+    local getter=field(frame,"GetChildren")
+    if type(getter)~="function" then return false end
+    local ok,children=pcall(function() return {getter(frame)} end)
+    if not ok or not children then return false end
+    for _,child in ipairs(children) do
+        local typeFn=field(child,"GetObjectType")
+        if type(typeFn)=="function" then
+            local safe,kind=pcall(typeFn,child)
+            if safe and public(kind) and kind=="Cooldown" then return true end
+        end
+    end
+    return false
+end
 renderedSlots = function(root)
     if not func(root,"GetChildren") or not func(root,"GetFrameLevel") then return nil end
     local ok,children=pcall(function() return {root:GetChildren()} end)
@@ -345,45 +375,44 @@ renderedSlots = function(root)
     for _,child in ipairs(children) do
         if func(child,"GetFrameLevel") and func(child,"IsShown") and
            func(child,"GetBackdropBorderColor") and
-           field(child,"tex") and field(child,"cd") then
+           slotArtwork(child) and slotCooldown(child) then
             slots[#slots+1]=child
         end
     end
-    -- Fixed slot pool is created ahead of recommendation updates.
-    if #slots>=4 and #slots<=44 then return slots end
+    -- A structural signature, not a name: only the repeated rendered slot pool.
+    if #slots>=20 and #slots<=60 then return slots end
 end
 local function publishedIcon(frame)
-    local tex=field(frame,"tex")
-    local getter=field(tex,"GetTexture")
-    if type(getter)~="function" then return nil end
-    local ok,art=pcall(getter,tex)
+    local region=slotArtwork(frame)
+    local getTexture=field(region,"GetTexture")
+    if type(getTexture)~="function" then return nil end
+    local ok,art=pcall(getTexture,region)
     if ok then return art end
 end
 local function publishedKey(frame)
     local fs=field(frame,"keyFS")
-    local getter=field(fs,"GetText")
-    if type(getter)~="function" then return nil end
-    local ok,value=pcall(getter,fs)
-    if ok and public(value) and type(value)=="string" and
-       value~="" and #value<=90 then return value end
+    local getText=field(fs,"GetText")
+    if type(getText)~="function" then return nil end
+    local ok,key=pcall(getText,fs)
+    if ok and public(key) and type(key)=="string" and key~="" and #key<=90 then
+        return key
+    end
 end
 publishedCue = function(root)
     local slots=renderedSlots(root)
     if not slots then return nil end
-    local ok,parentLevel=pcall(function() return root:GetFrameLevel() end)
-    if not ok or not public(parentLevel) or type(parentLevel)~="number" then return nil end
-    local best,bestScore=nil,0
+    local ok,parent=pcall(function() return root:GetFrameLevel() end)
+    if not ok or not public(parent) or type(parent)~="number" then return nil end
+    local best,highest=nil,0
     for _,frame in ipairs(slots) do
         local id=spell(field(frame,"spellID"))
-        local okShow,isShown=pcall(function() return frame:IsShown() end)
-        if id and okShow and public(isShown) and isShown==true then
+        local okShow,shown=pcall(function() return frame:IsShown() end)
+        if id and okShow and public(shown) and shown==true then
             local okLevel,level=pcall(function() return frame:GetFrameLevel() end)
             local score=0
             if okLevel and public(level) and type(level)=="number" then
-                if level>=parentLevel+7 and level<parentLevel+15 then
-                    score=100 -- currently highlighted cast-now icon
-                elseif level>=parentLevel+3 and level<parentLevel+7 then
-                    -- Another existing published state (e.g. WAIT / up next).
+                if level==parent+8 then score=100
+                elseif level==parent+3 then
                     local okColor,r,g,b=pcall(function() return frame:GetBackdropBorderColor() end)
                     if okColor and public(r) and public(g) and public(b) and
                        type(r)=="number" and type(g)=="number" and type(b)=="number" then
@@ -392,7 +421,7 @@ publishedCue = function(root)
                     end
                 end
             end
-            if score>bestScore then best,bestScore=frame,score end
+            if score>highest then best,highest=frame,score end
         end
     end
     if best then
