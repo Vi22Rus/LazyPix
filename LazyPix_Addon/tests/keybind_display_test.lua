@@ -97,4 +97,15 @@ assert(k.Lookup(108)=="Alt+8","macro spell mapping must work")
 _G.GetMacroSpell=function() return "SECRET" end
 k.OnEvent("ACTIONBAR_SLOT_CHANGED")
 assert(k.Lookup(108)==nil,"secret macro mapping must be rejected")
+-- LP-0045: a source may publish an icon without a visible keyFS.
+-- Recover binding from action slots beyond the 96 named Blizzard buttons.
+_G.issecretvalue=nil
+actions[145]={"spell",701}
+bindings.MULTIACTIONBAR5BUTTON1="SHIFT-5"
+k.OnEvent("ACTIONBAR_SLOT_CHANGED")
+assert(k.Lookup(701)=="Shift+5","extended actionbar slot must resolve")
+actions[146]={"spell",702}
+bindings["CLICK BT4Button146:Keybind"]="CTRL-6"
+k.OnEvent("UPDATE_BINDINGS")
+assert(k.Lookup(702)=="Ctrl+6","custom actionbar keybind command must resolve")
 print("keybind_display_test: PASS")
