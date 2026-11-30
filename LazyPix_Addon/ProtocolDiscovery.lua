@@ -702,7 +702,7 @@ function Protocol.Scan(diagnostic)
             local source = candidate
             objects[id] = {source=source}
             local ok = Auto.RegisterProvider(id, {
-                priority=10 - tonumber(id:sub(2)),
+                priority=(id=="P07") and 12 or (10 - tonumber(id:sub(2))),
                 ready=function()
                     if states[id] ~= "registered" then return false end
                     if strategy.ready then
