@@ -1118,3 +1118,16 @@ LazyG 0.8.30 TEST — независимое затемнение GCD
 **Откат:** состояние 0.8.42-dev в истории experimental/addon-auto-connect.
 **Следующая задача:** проверить 0, 1 и несколько одновременно работающих источников, правильность RU/EN вывода и бинды.
 
+
+## LP-0045 — 2026-11-30 — визуальная интеграция опубликованных рекомендаций
+**База:** экспериментальная ветка после отката коммитов 30 ноября, SHA 4f9e67d53aa5, аддон 0.8.43-dev. Прошлые механизмы P06/P07 не возвращались.
+
+**Первоисточник:** оригинальный файл ForeCast.zip (v1.3.1; ForeCast/ForeCast.lua). Создаёт 44 full HUD icon slots с `f.spellID` и ARTWORK-текстурой в регионах; Compact публикует `m.spellID`, `m.tex`, `m.keyFS`; Halo публикует иконки `b.id`, `b.tex`, кольцевая подсказка получает frame level +6. Дополнительная подсветка своей панели создаётся поверх action buttons без идентификатора; повторно вычислять ротацию нельзя, fallback — уже обновляемый, возможно невидимый full HUD.
+
+**Реализация:** отдельный анонимный `VisualCueBridge.lua` регистрирует один источник P07 по визуальным сигнатурам. Не зависит от имён чужих аддонов/фреймов и не трогает приватный движок. Предпочтение опубликованным текущим рекомендациям Compact / Halo / Full HUD; механика выбора готового P07 и fallback к P01–P05 сохранена без возврата P06 из 30 ноября. AutoConnect возвращает опубликованную клавишу пятым полем, Setup приоритетно показывает её, иначе использует KeybindDisplay по SpellID. Адаптированы боевые secret textures без сравнения в Lua. Версия 0.8.44-dev.
+
+**Файлы:** LazyPix_Addon/VisualCueBridge.lua (новый), LazyPix_Addon/AutoConnect.lua, LazyPix_Addon/Setup.lua, LazyPix_Addon/LazyPix_Addon.toc, LazyPix_Addon/tests/visual_cue_bridge_test.lua (новый), .github/workflows/lazypix-addon-autoconnect-dev.yml, PROJECT_CONTEXT.md, CHANGELOG.md, HISTORY.md.
+
+**Моки/CI:** run #46355336873, completed/SUCCESS, Lua 5.1 синтаксис и интеграционные тесты PASS; mock моделирует 44 slot frames, Mini, Halo ring/main, скрытый HUD, кнопку WAIT и клавиши. **Игра:** пока не тестировалась. GREEN-only в Full HUD без дополнительной визуальной подсказки потенциально неоднозначен (выбранный и upcoming подсвечиваются одинаково). Бинды нестандартных панелей без showKeys могут отсутствовать.
+
+**Откат:** к `4f9e67d53aa5533c629af96b7d06f12c25b66cb7` (последняя версия до 30 ноября); сохранение резервной ветки `backup/pre-rollback-2026-11-30`.
