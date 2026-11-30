@@ -62,6 +62,26 @@ assert(auto.SetPreferred("auto"))
 local art,id,_,_,key=auto.Read()
 assert(auto.GetActive()=="P07" and art=="compact-808" and id==808 and key=="S-8",
  "Compact published icon/key must win over other providers")
+-- The source's active CooldownFrame gives LazyPix only a dark overlay
+-- (fourth return value), not countdown numerals or a duplicated swipe.
+mini.cd.GetCooldownTimes=function() return 4000,3000 end
+local _,_,_,shade=auto.Read()
+assert(shade==true,"Compact active countdown must darken LazyPix icon")
+_G.GetTime=function() return 8 end
+_,_,_,shade=auto.Read()
+assert(shade==false,"Compact icon must brighten when timer expires")
+_G.GetTime=function() return 5 end
+mini.cd.GetCooldownTimes=function() return 0,0 end
+mini.wait.IsShown=function() return true end
+_,_,_,shade=auto.Read()
+assert(shade==true,"Visible WAIT must dim the icon even without public timer")
+mini.wait.IsShown=function() return false end
+_G.issecretvalue=function(x) return x=="SECRET" end
+mini.cd.GetCooldownTimes=function() return "SECRET","SECRET" end
+_,_,_,shade=auto.Read()
+assert(shade==false,"Protected timer cannot be inspected or guessed")
+_G.issecretvalue=nil
+mini.cd.GetCooldownTimes=function() return 0,0 end
 mini.spellID=nil
 mini.id=nil
 art,id=auto.Read()
@@ -71,21 +91,39 @@ main.IsShown=function() return false end
 art,id,_,_,key=auto.Read()
 assert(art=="ring-3" and id==303 and key=="A-3",
  "Halo ring layout must publish highlighted icon and key")
+-- Halo ring icon has its own cooldown frame.
+ring[3].cd.GetCooldownTimes=function() return 4200,2800 end
+_,_,_,shade=auto.Read()
+assert(shade==true,"Halo ring countdown must darken icon")
+ring[3].cd.GetCooldownTimes=function() return 0,0 end
 main.IsShown=function() return true end
 main.GetFrameLevel=function() return 8 end
 art,id,_,_,key=auto.Read()
 assert(art=="main-909" and id==909 and key=="C-9",
  "Halo single central icon must publish its cue")
+main.cd.GetCooldownTimes=function() return 4200,2800 end
+_,_,_,shade=auto.Read()
+assert(shade==true,"Halo central cooldown must darken icon")
+main.cd.GetCooldownTimes=function() return 0,0 end
 halo.IsVisible=function() return false end
 art,id,_,_,key=auto.Read()
 assert(art=="full-7" and id==707 and key=="F7",
  "Hidden full HUD still publishes current cast cue for action-glow-only mode")
+-- Full HUD stores its CooldownFrame as an unnamed child, not .cd.
+local fullCooldown={GetCooldownTimes=function() return 4400,3000 end}
+slots[7].GetChildren=function() return fullCooldown end
+_,_,_,shade=auto.Read()
+assert(shade==true,"Hidden full HUD countdown must darken icon")
+fullCooldown.GetCooldownTimes=function() return 0,0 end
+_,_,_,shade=auto.Read()
+assert(shade==false,"Hidden full HUD icon must brighten after countdown")
 slots[7].GetFrameLevel=function() return 7 end
 local wait={GetText=function() return "WAIT" end,IsShown=function() return true end}
 local reg=slots[7].GetRegions
 slots[7].GetRegions=function() return reg(),wait end
-art,id=auto.Read()
-assert(art=="full-7" and id==707,"WAIT cue must mirror its published texture")
+art,id,_,shade=auto.Read()
+assert(art=="full-7" and id==707 and shade==true,
+    "Full HUD WAIT must mirror icon and darkening")
 -- GREEN may mark current cue and upcoming spell identically. The visible HUD
 -- caption selects the actual displayed cue when its name is present.
 bridge.lastID=nil
@@ -97,7 +135,7 @@ end}
 full.GetRegions=function()
     return {GetText=function() return "GET READY: ALPHA 1.5s" end}
 end
-art,id=auto.Read()
-assert(art=="full-7" and id==707,
-    "GREEN-only HUD must find the real cue from its rendered text")
+art,id,_,shade=auto.Read()
+assert(art=="full-7" and id==707 and shade==true,
+    "GREEN countdown caption must dim the selected icon")
 print("visual_cue_bridge_test: PASS")
