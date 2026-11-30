@@ -293,7 +293,7 @@ local strategies = {
         end,
         read = function(t)
             local b, c = tableField(t,"Button"), tableField(t,"char")
-            local shown = field(b,"shown")
+            -- When the producer hides its next-spell icon, its texture is a\n            -- generic placeholder and must not be presented as a recommendation.\n            if field(c,"showNext") == false then return nil end\n            local shown = field(b,"shown")
             if type(shown) ~= "string" or shown == "" then return nil end
             -- The producer has already computed the icon: observe, don't recalculate.
             local icon = field(b,"icon")
