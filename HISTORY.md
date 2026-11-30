@@ -1140,3 +1140,5 @@ LazyG 0.8.30 TEST — независимое затемнение GCD
 
 ## LP-0046 — 2026-11-30 — зеркальное затемнение иконки по countdown
 Источником является `ForeCast.zip` / `ForeCast/ForeCast.lua`: `slotCooldown()` применяет GetSpellCooldownDuration + SetCooldownFromDurationObject к 44 Full HUD слотов, Compact `m.cd`, Halo `b.cd`. Читаем только опубликованный CooldownFrame:GetCooldownTimes(), видимый WAIT и отображаемую привязанную GET READY подсказку. В LazyPix существующий четвертый return Auto.Read() => inheritedCooldown => greyOverlay:SetShown(), без повторных стрелок, цифр или таймеров. Поддержка полной панели, Compact, Halo, скрытого HUD; игровое поведение при secret combat timings ещё не проверено. Тест VisualCueBridge дополнен активным/законченным таймером, protected-value, WAIT, READY. Версия 0.8.45-dev. Откат к f99548ab87ad79eb62dd7bcb2627f012f6a61dc2.
+
+**Результат GitHub Actions LP-0046:** https://github.com/Vi22Rus/LazyPix/actions/runs/46364356155 (0bba6367), завершён SUCCESS. Покрытие включает доп. 0.0s GREEN test. После проверки изменена только документация; в игре новая функция не подтверждена.
