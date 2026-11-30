@@ -334,9 +334,10 @@ local strategies = {
         end,
     },
 }
--- P07 reads only the visible children of a rendered HUD, never a rotation
--- evaluator. Its 44 slot frames store spellID; artwork and cooldown are
--- separate regions/children, NOT fields on the slot frame.
+-- P07: identify an already rendered recommendation HUD by repeated
+-- direct child frames and published artwork. No name, engine calls or private data.
+-- Do not require cooldown children: UI templates/build timing vary by client.
+local p07SlotCache=setmetatable({}, {__mode="k"})
 local function slotArtwork(frame)
     local getter=field(frame,"GetRegions")
     if type(getter)~="function" then return nil end
@@ -345,48 +346,41 @@ local function slotArtwork(frame)
     for _,region in ipairs(regions) do
         local getTexture=field(region,"GetTexture")
         local getLayer=field(region,"GetDrawLayer")
-        if type(getTexture)=="function" and type(getLayer)=="function" then
-            local okLayer,layer=pcall(getLayer,region)
-            if okLayer and public(layer) and layer=="ARTWORK" then
+        if type(getTexture)=="function" then
+            if type(getLayer)=="function" then
+                local success,layer=pcall(getLayer,region)
+                if success and public(layer) and layer=="ARTWORK" then return region end
+            else
                 return region
             end
         end
     end
 end
-local function slotCooldown(frame)
-    local getter=field(frame,"GetChildren")
-    if type(getter)~="function" then return false end
-    local ok,children=pcall(function() return {getter(frame)} end)
-    if not ok or not children then return false end
-    for _,child in ipairs(children) do
-        local typeFn=field(child,"GetObjectType")
-        if type(typeFn)=="function" then
-            local safe,kind=pcall(typeFn,child)
-            if safe and public(kind) and kind=="Cooldown" then return true end
-        end
-    end
-    return false
-end
-renderedSlots = function(root)
+renderedSlots=function(root)
     if not func(root,"GetChildren") or not func(root,"GetFrameLevel") then return nil end
+    local cached=p07SlotCache[root]
+    if cached then return cached end
     local ok,children=pcall(function() return {root:GetChildren()} end)
     if not ok or not children then return nil end
     local slots={}
     for _,child in ipairs(children) do
         if func(child,"GetFrameLevel") and func(child,"IsShown") and
-           func(child,"GetBackdropBorderColor") and
-           slotArtwork(child) and slotCooldown(child) then
+           func(child,"GetBackdropBorderColor") and slotArtwork(child) then
             slots[#slots+1]=child
         end
     end
-    -- A structural signature, not a name: only the repeated rendered slot pool.
-    if #slots>=20 and #slots<=60 then return slots end
+    -- The published UI has a repeated pool, not necessarily every slot ready.
+    -- Accept 12-60 structurally valid frames; never rely on live spellID.
+    if #slots>=12 and #slots<=60 then
+        p07SlotCache[root]=slots
+        return slots
+    end
 end
 local function publishedIcon(frame)
     local region=slotArtwork(frame)
-    local getTexture=field(region,"GetTexture")
-    if type(getTexture)~="function" then return nil end
-    local ok,art=pcall(getTexture,region)
+    local getter=field(region,"GetTexture")
+    if type(getter)~="function" then return nil end
+    local ok,art=pcall(getter,region)
     if ok then return art end
 end
 local function publishedKey(frame)
@@ -394,11 +388,9 @@ local function publishedKey(frame)
     local getText=field(fs,"GetText")
     if type(getText)~="function" then return nil end
     local ok,key=pcall(getText,fs)
-    if ok and public(key) and type(key)=="string" and key~="" and #key<=90 then
-        return key
-    end
+    if ok and public(key) and type(key)=="string" and key~="" and #key<=90 then return key end
 end
-publishedCue = function(root)
+publishedCue=function(root)
     local slots=renderedSlots(root)
     if not slots then return nil end
     local ok,parent=pcall(function() return root:GetFrameLevel() end)
@@ -413,9 +405,10 @@ publishedCue = function(root)
             if okLevel and public(level) and type(level)=="number" then
                 if level==parent+8 then score=100
                 elseif level==parent+3 then
-                    local okColor,r,g,b=pcall(function() return frame:GetBackdropBorderColor() end)
-                    if okColor and public(r) and public(g) and public(b) and
-                       type(r)=="number" and type(g)=="number" and type(b)=="number" then
+                    local getColor=field(frame,"GetBackdropBorderColor")
+                    local worked,r,g,b=pcall(getColor,frame)
+                    if worked and public(r) and public(g) and public(b) and
+                        type(r)=="number" and type(g)=="number" and type(b)=="number" then
                         if r>.7 and (g>.45 or b<.3) then score=40
                         elseif g>.65 and r<.6 then score=20 end
                     end
@@ -426,13 +419,14 @@ publishedCue = function(root)
     end
     if best then
         local id=spell(field(best,"spellID"))
-        return publishedIcon(best),id,publishedKey(best)
+        local art=publishedIcon(best)
+        if art then return art,id,publishedKey(best) end
     end
 end
 local function enumerate()
     local result, seen = {}, {}
     local function add(v)
-        if type(v) == "table" and not seen[v] then
+        if (type(v) == "table" or type(v) == "userdata") and not seen[v] then
             seen[v] = true
             result[#result+1] = v
         end
