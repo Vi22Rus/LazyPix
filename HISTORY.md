@@ -1195,3 +1195,11 @@ LazyG 0.8.30 TEST — независимое затемнение GCD
 **Что сохранено:** P01–P06, Healbot, RGB, Windows, G Hub.
 **Проверки:** игровые тесты 0.8.50-dev и CI ожидаются. Сценарии: Compact, full HUD, поздняя смена ID, очистка рекомендации, сохранение клавиш.
 **Откат:** 0.8.49-dev из Git-истории experimental/addon-auto-connect.
+
+## LP-0041 — 2026-11-30 — P07 compact-only detection
+**Запрос:** повторный игровой FAIL 0.8.50-dev. Пользователь требует зеркалировать реальное окно ротации.
+**Подтверждённая причина по исходникам:** P07 имел функцию miniShape, но match по-прежнему требовал только full renderedSlots; standalone mini не регистрировался. ForeCast.zip публикует spellID/tex/keyFS на компактном мини-фрейме.
+**Исправление:** автообнаружение full ИЛИ compact, один кандидат на один источник, direct read mini, сохранённый auto-selection. Тест отдельно проверяет compact-only registration в чистом окружении. Версия Lua 0.8.51-dev, Windows без изменений.
+**Файлы:** ProtocolDiscovery.lua, tests/protocol_recovery_test.lua, tests/p07_compact_test.lua, TOC, CHANGELOG.md, HISTORY.md, PROJECT_CONTEXT.md.
+**Проверки:** CI и игра ещё не подтверждены. **Откат:** 0.8.50-dev.
+**Следующий шаг:** проверить иконку и бинд в реальном WoW, отдельно установить причину, если UI экземпляр не обнаружен.
