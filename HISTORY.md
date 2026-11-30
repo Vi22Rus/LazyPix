@@ -1223,3 +1223,8 @@ LazyG 0.8.30 TEST — независимое затемнение GCD
 **Откат:** прежняя тестовая версия из истории; логика исходных адаптеров не менялась.
 
 **Подтверждённый результат LP-0043:** GitHub Actions run https://github.com/Vi22Rus/LazyPix/actions/runs/46353160894, SHA a4fa25b6, status completed, conclusion SUCCESS, job lua-validation SUCCESS, compile + mock steps PASS. Игровая проверка P07 по-прежнему ожидается.
+
+## LP-0044 — 2026-11-30 — P07 priority/display pipeline
+**Причина:** AutoConnect.choose() выбирал наиболее приоритетный registered provider без проверки наличия published cue. Статический приоритет P07=3 всегда ниже P01–P06, а Setup.lua работает в auto. Если установлен другой источник, P07 никогда не выбран, даже если его иконка нарисована в чужом окне.
+**Решение:** P07 priority=12 и ready() только при реальном published art+SpellID; остальные ранги P01–P06 сохраняются. Auto.Read -> Draw без изменений. Условное переключение не нужно связывать с названиями продуктов. Изолированный тест с конкурирующим legacy provider и fallback при исчезновении P07.
+**Версия:** 0.8.52-dev; CI для этого коммита ещё ожидается, WoW Forever тест не подтверждён. **Откат:** 0.8.51-dev из истории ветки.
