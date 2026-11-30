@@ -323,7 +323,7 @@ local strategies = {
             end
             return art,spellID,nil,nil,key
         end,
-    }
+    },
     P07 = {
         match = function(t)
             return renderedSlots(t) ~= nil or miniShape(t)
