@@ -44,7 +44,14 @@ local function artRegion(frame)
 end
 local function icon(frame)
     local tex=artRegion(frame)
-    if tex then return call(tex,"GetTexture") end
+    if tex then
+        local get=field(tex,"GetTexture")
+        if type(get)=="function" then
+            local ok,art=pcall(get,tex)
+            -- Protected textures may be passed unchanged to SetTexture.
+            if ok then return art end
+        end
+    end
 end
 local function idOf(frame)
     local id=field(frame,"spellID") or field(frame,"id")
@@ -121,8 +128,9 @@ function Bridge.Scan()
         local ok=Auto.RegisterProvider("P07",{
             priority=12,
             ready=function()
-                local texture,spell=Bridge.Read()
-                return texture~=nil and spell~=nil
+                local _,spell=Bridge.Read()
+                -- Do not compare a protected texture to nil in combat.
+                return spell~=nil
             end,
             read=function() return Bridge.Read() end,
         })
@@ -134,8 +142,7 @@ local function miniRead()
     if not f or not visible(f) then return end
     local id=idOf(f)
     if id then
-        local art=icon(f)
-        if art then return art,id,nil,nil,publishedKey(f) end
+        return icon(f),id,nil,nil,publishedKey(f)
     end
 end
 local function haloRead()
@@ -145,7 +152,7 @@ local function haloRead()
     if type(base)~="number" then return end
     local best,bestScore=nil,0
     for _,f in ipairs(ring) do
-        if shown(f) and idOf(f) and icon(f) then
+        if shown(f) and idOf(f) then
             local level=call(f,"GetFrameLevel")
             local score=0
             -- Main icon in single layout, ring highlighted +6 in ring layouts.
