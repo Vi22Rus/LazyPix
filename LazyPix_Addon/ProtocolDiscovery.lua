@@ -96,7 +96,7 @@ local function spellTexture(id)
     local ok, value = pcall(f, id)
     if ok then return value end
 end
-local renderedSlots, publishedCue -- forward-declared for the P07 strategy
+local renderedSlots, publishedCue, miniShape -- P07 forward declarations
 local function first(t)
     if type(t) ~= "table" then return nil end
     return field(t,1)
@@ -326,7 +326,7 @@ local strategies = {
     }
     P07 = {
         match = function(t)
-            return renderedSlots(t) ~= nil
+            return renderedSlots(t) ~= nil or miniShape(t)
         end,
         read = function(t)
             local art,id,key=publishedCue(t)
@@ -390,7 +390,7 @@ local function publishedKey(frame)
     local ok,key=pcall(getText,fs)
     if ok and public(key) and type(key)=="string" and key~="" and #key<=90 then return key end
 end
-local function miniShape(frame)
+miniShape=function(frame)
     -- Compact window owns its direct .tex/.cd, a wait font, and a 3-slot
     -- published next queue. These fields do not require a published spell.
     local nextSlots=tableField(frame,"next")
@@ -424,6 +424,10 @@ local function miniCue(frame)
     if ok and art~=nil then return art,id,publishedKey(frame) end
 end
 publishedCue=function(root)
+    if miniShape(root) then
+        -- Standalone compact window: this can be the sole registered source.
+        return miniCue(root)
+    end
     -- Prefer the compact presentation if it is visible; the full HUD may
     -- remain populated with stale frames while intentionally hidden.
     if not p07Mini then refreshMini() end
@@ -493,11 +497,15 @@ local function enumerate()
     if _G.UIParent and type(_G.UIParent.GetChildren)=="function" then
         local ok,children=pcall(function() return {_G.UIParent:GetChildren()} end)
         if ok and children then
+            local full,compact
             for _,frame in ipairs(children) do
-                if captureMini(frame) then
-                    -- Mini is an alternate visual for the same provider.
-                elseif renderedSlots(frame) then add(frame) end
+                if not full and renderedSlots(frame) then full=frame end
+                if not compact and captureMini(frame) then compact=frame end
             end
+            -- One visual producer, one provider. Prefer the full-window owner,
+            -- but register the compact window alone when no full HUD is detected.
+            if full then add(full)
+            elseif compact then add(compact) end
         end
     end
     scanStats.scanned = #result
@@ -598,7 +606,7 @@ end
 local function prepareLate(candidates)
     lateCandidates.P04, lateCandidates.P05, lateCandidates.P06, lateCandidates.P07 = {}, {}, {}, {}
     for _, obj in ipairs(candidates) do
-        if renderedSlots(obj) then
+        if renderedSlots(obj) or miniShape(obj) then
             lateCandidates.P07[#lateCandidates.P07+1] = obj
         end
         if tableField(obj,"Engine") and tableField(obj,"Button") and
