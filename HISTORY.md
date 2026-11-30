@@ -1212,3 +1212,12 @@ LazyG 0.8.30 TEST — независимое затемнение GCD
 **Затронутые файлы:** LazyPix_Addon/ProtocolDiscovery.lua, LazyPix_Addon/tests/p07_compact_test.lua, .github/workflows/lazypix-addon-autoconnect-dev.yml, CHANGELOG.md, HISTORY.md, PROJECT_CONTEXT.md.
 **Проверки:** по исходнику ошибка устранена; запуск luac5.1 и тестов в доступном окружении не выполнен, GitHub Actions SUCCESS ещё не подтверждён; игровой результат неизвестен. Статус DEV.
 **Откат:** коммит до исправления хранится в истории ветки, но содержит синтаксическую ошибку. **Следующий шаг:** проверить и исправить все последующие FAIL по конкретному Actions job log, затем повторить CI и только после PASS передать пользователю DEV на новый игровой тест.
+
+## LP-0043 — 2026-11-30 (время неизвестно, Europe/Stockholm) — Проверка реального Actions run и тест P06
+**Компонент:** Lua Addon, 0.8.51-dev; Windows без изменений.
+**Запрос:** пользователь прислал прямую ссылку на красный run 46352560882.
+**Факт:** GitHub Actions run 46352560882, SHA c46443ff, workflow LazyPix Addon Auto Connect DEV, failed. Job lua-validation: установка Lua 5.1 и luac compile check SUCCESS, интеграционный mock FAILURE. В логе tests/protocol_recovery_test.lua:162 assert «auto should fall back when sequencer is disabled».
+**Первопричина:** тест был в ручном режиме SetPreferred("P06") и ожидал auto fallback. Контракт AutoConnect сохраняет ручную привязку, активный источник становится nil до выбора auto. Ранее неверно названный синтаксический дефект здесь уже отсутствует — компиляция PASS.
+**Изменение:** в тесте включён SetPreferred("auto") перед disable P06, проверены ready count и active != P06. Только тест; P01–P07, G Hub, Healbot, RGB, Windows без изменений.
+**Проверка:** новый Actions run https://github.com/Vi22Rus/LazyPix/actions/runs/46353160894, исходный SHA a4fa25b6. Статус сверяется, до результата не заявлять PASS. Игра не проверена.
+**Откат:** прежняя тестовая версия из истории; логика исходных адаптеров не менялась.
