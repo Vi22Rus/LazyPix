@@ -80,6 +80,36 @@ _G.issecretvalue=function(x) return x=="SECRET" end
 mini.cd.GetCooldownTimes=function() return "SECRET","SECRET" end
 _,_,_,shade=auto.Read()
 assert(shade==false,"Protected timer cannot be inspected or guessed")
+-- Real Forever combat: widget times are restricted but isActive is
+-- explicitly NeverSecret, so the selected spell must still darken.
+_G.C_Spell={
+    GetSpellCooldown=function(id)
+        if id==808 then
+            return {startTime="SECRET",duration="SECRET",
+                isActive=true,isOnGCD=false}
+        end
+    end,
+}
+_,_,_,shade=auto.Read()
+assert(shade==true,
+    "NeverSecret isActive must darken Compact when timing fields are secret")
+_G.C_Spell.GetSpellCooldown=function(id)
+    if id==808 then
+        return {startTime="SECRET",duration="SECRET",
+            isActive=false,isOnGCD=false}
+    end
+end
+_,_,_,shade=auto.Read()
+assert(shade==false,"NeverSecret isActive=false must clear the dark film")
+_G.C_Spell.GetSpellCooldown=function(id)
+    if id==808 then
+        return {startTime="SECRET",duration="SECRET",
+            isActive=true,isOnGCD=true}
+    end
+end
+_,_,_,shade=auto.Read()
+assert(shade==false,"GCD-only must not substitute for the producer ignoreGCD swipe")
+_G.C_Spell=nil
 _G.issecretvalue=nil
 mini.cd.GetCooldownTimes=function() return 0,0 end
 mini.spellID=nil
