@@ -1,3 +1,9 @@
+### 2026-11-30 — LP-0043: real Actions run #46352560882 log and P06 test correction
+- **Первичный источник:** [run #46352560882](https://github.com/Vi22Rus/LazyPix/actions/runs/46352560882) SHA c46443ff — FAILURE; luac5.1 compile check SUCCESS; Auto Connect integration mock FAILURE, `tests/protocol_recovery_test.lua:162`, текст `auto should fall back when sequencer is disabled`.
+- **Подтверждённая причина:** тест сначала закрепил `auto.SetPreferred("P06")` и затем отключил P06, но ожидал переключение к другому источнику. Это противоречит контракту ручного выбора в `AutoConnect.lua`: fallback возможен только при `SetPreferred("auto")`. Не ошибка синтаксиса.
+- **Исправление:** только `LazyPix_Addon/tests/protocol_recovery_test.lua` — включить автоматический выбор перед деактивацией P06, проверить наличие другого готового источника и то, что P06 перестал быть активным. Код P01–P07, Windows, RGB, Healbot не менялся.
+- **Проверка:** новый [run #46353160894](https://github.com/Vi22Rus/LazyPix/actions/runs/46353160894) на SHA a4fa25b6, статус уточняется по завершении; до подтверждённого SUCCESS не считать сборку прошедшей. Версия 0.8.51-dev, DEV, не релиз.
+
 ### 2026-11-30 — LP-0042: critical Lua syntax repair and CI P07 isolation
 - **Обратная связь пользователя:** GitHub Actions красный; предыдущие сообщения необоснованно предлагали DEV-сборки без подтверждённых проверок. Причина по кодовой ревизии: в `LazyPix_Addon/ProtocolDiscovery.lua` после блока стратегии P06 перед P07 отсутствовала обязательная запятая, из-за чего Lua-парсер останавливается ещё на этапе `luac5.1 -p`.
 - **Исправление:** добавлена запятая `},` между P06/P07. Седьмой источник пока нельзя считать игровым рабочим; синтаксическая ошибка препятствовала запуску всего модуля обнаружения.
