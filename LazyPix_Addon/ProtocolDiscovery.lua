@@ -4,7 +4,7 @@ local Auto = _G.LazyPixAutoConnect
 local Protocol = {}
 _G.LazyPixProtocolDiscovery = Protocol
 local installed, states, objects, diagnostics = {}, {}, {}, {}
-local lateCandidates = {P04={},P05={},P06={}}
+local lateCandidates = {P04={},P05={},P06={},P07={}}
 local scanStats = {scanned=0, total=0, truncated=false}
 local order = {"P01","P02","P03","P04","P05","P06","P07"}
 
@@ -334,31 +334,30 @@ local strategies = {
         end,
     },
 }
--- Independent UI signature: an already rendered 40+ slot rotation HUD.
--- Detect by a repeated child-frame structure, never by addon/frame names.
+-- P07: structurally recognize the existing HUD, not the install name.
+-- The producer creates 22 visual slots at load; the available rotation uses
+-- a subset. Each slot publishes spellID, tex, cd and its visible frame level.
 renderedSlots = function(root)
-    if not func(root,"GetChildren") then return nil end
-    local ok, children = pcall(function() return {root:GetChildren()} end)
+    if not func(root,"GetChildren") or not func(root,"GetFrameLevel") then return nil end
+    local ok,children=pcall(function() return {root:GetChildren()} end)
     if not ok or not children then return nil end
-    local slots = {}
-    for _, child in ipairs(children) do
-        if func(child,"GetBackdropBorderColor") and func(child,"GetFrameLevel")
-            and func(child,"GetRegions") and func(child,"IsShown") then
-            slots[#slots+1] = child
+    local slots={}
+    for _,child in ipairs(children) do
+        if func(child,"GetFrameLevel") and func(child,"IsShown") and
+           func(child,"GetBackdropBorderColor") and
+           field(child,"tex") and field(child,"cd") then
+            slots[#slots+1]=child
         end
     end
-    if #slots >= 30 and #slots <= 70 then return slots end
+    -- Fixed slot pool is created ahead of recommendation updates.
+    if #slots>=4 and #slots<=44 then return slots end
 end
 local function publishedIcon(frame)
-    local ok, regions = pcall(function() return {frame:GetRegions()} end)
-    if not ok then return nil end
-    for _, region in ipairs(regions) do
-        local getter=field(region,"GetTexture")
-        if type(getter)=="function" then
-            local success, texture=pcall(getter,region)
-            if success and texture ~= nil then return texture end
-        end
-    end
+    local tex=field(frame,"tex")
+    local getter=field(tex,"GetTexture")
+    if type(getter)~="function" then return nil end
+    local ok,art=pcall(getter,tex)
+    if ok then return art end
 end
 local function publishedKey(frame)
     local fs=field(frame,"keyFS")
@@ -366,35 +365,34 @@ local function publishedKey(frame)
     if type(getter)~="function" then return nil end
     local ok,value=pcall(getter,fs)
     if ok and public(value) and type(value)=="string" and
-        value~="" and #value<=90 then return value end
+       value~="" and #value<=90 then return value end
 end
 publishedCue = function(root)
     local slots=renderedSlots(root)
     if not slots then return nil end
-    local parentLevel
-    local ok,level=pcall(function() return root:GetFrameLevel() end)
-    if ok and public(level) and type(level)=="number" then parentLevel=level end
-    local best,priority=nil,-1
+    local ok,parentLevel=pcall(function() return root:GetFrameLevel() end)
+    if not ok or not public(parentLevel) or type(parentLevel)~="number" then return nil end
+    local best,bestScore=nil,0
     for _,frame in ipairs(slots) do
         local id=spell(field(frame,"spellID"))
-        local shown,visible=pcall(function() return frame:IsShown() end)
-        if id and shown and public(visible) and visible==true then
+        local okShow,isShown=pcall(function() return frame:IsShown() end)
+        if id and okShow and public(isShown) and isShown==true then
+            local okLevel,level=pcall(function() return frame:GetFrameLevel() end)
             local score=0
-            local okLevel,childLevel=pcall(function() return frame:GetFrameLevel() end)
-            if okLevel and parentLevel and public(childLevel) and
-                type(childLevel)=="number" and childLevel>=parentLevel+7 then
-                score=100 -- actively lit/cast-now icon
-            else
-                local okColor,r,g,b=pcall(function() return frame:GetBackdropBorderColor() end)
-                if okColor and public(r) and public(g) and public(b) and
-                    type(r)=="number" and type(g)=="number" and type(b)=="number" then
-                    if r>.7 and (g>.45 or b<.3) then score=20
-                    elseif g>.65 and r<.6 then score=10 end
+            if okLevel and public(level) and type(level)=="number" then
+                if level>=parentLevel+7 and level<parentLevel+15 then
+                    score=100 -- currently highlighted cast-now icon
+                elseif level>=parentLevel+3 and level<parentLevel+7 then
+                    -- Another existing published state (e.g. WAIT / up next).
+                    local okColor,r,g,b=pcall(function() return frame:GetBackdropBorderColor() end)
+                    if okColor and public(r) and public(g) and public(b) and
+                       type(r)=="number" and type(g)=="number" and type(b)=="number" then
+                        if r>.7 and (g>.45 or b<.3) then score=40
+                        elseif g>.65 and r<.6 then score=20 end
+                    end
                 end
             end
-            if score>priority and score>0 then
-                best,priority=frame,score
-            end
+            if score>bestScore then best,bestScore=frame,score end
         end
     end
     if best then
@@ -425,6 +423,18 @@ local function enumerate()
         local registry = ok and ace and tableField(ace,"addons")
         if registry then
             for _, v in pairs(registry) do add(v) end
+        end
+    end
+    -- The seventh producer keeps its calculation engine in a private Lua
+    -- namespace and exposes an already rendered top-level WoW frame instead.
+    -- Inspect direct UIParent children once on the event-triggered scan;
+    -- cache only structurally matching frames. No arbitrary UI tree traversal.
+    if _G.UIParent and type(_G.UIParent.GetChildren)=="function" then
+        local ok,children=pcall(function() return {_G.UIParent:GetChildren()} end)
+        if ok and children then
+            for _,frame in ipairs(children) do
+                if renderedSlots(frame) then add(frame) end
+            end
         end
     end
     scanStats.scanned = #result
@@ -460,7 +470,7 @@ local probes = {
         {"frame children", function(t) return func(t,"GetChildren") end},
         {"readable recommendation", function(t)
             local slots=renderedSlots(t)
-            return slots and #slots>=30
+            return slots and #slots>=4
         end},
     },
     P06 = {
@@ -523,8 +533,11 @@ end
 -- Cache only plausible late-UI owners from the ONE full scan.
 -- No repeated traversal of _G; RefreshLate checks this short, bounded list.
 local function prepareLate(candidates)
-    lateCandidates.P04, lateCandidates.P05, lateCandidates.P06 = {}, {}, {}
+    lateCandidates.P04, lateCandidates.P05, lateCandidates.P06, lateCandidates.P07 = {}, {}, {}, {}
     for _, obj in ipairs(candidates) do
+        if renderedSlots(obj) then
+            lateCandidates.P07[#lateCandidates.P07+1] = obj
+        end
         if tableField(obj,"Engine") and tableField(obj,"Button") and
            tableField(obj,"char") and func(obj,"GetSpellIcon") then
             lateCandidates.P06[#lateCandidates.P06+1] = obj
@@ -557,7 +570,7 @@ local function refreshLateOne(id)
 end
 function Protocol.RefreshLate()
     -- AutoConnect may call this on a slow cadence; never enumerate global tables.
-    for _, id in ipairs({"P04","P05","P06"}) do
+    for _, id in ipairs({"P04","P05","P06","P07"}) do
         local candidate = refreshLateOne(id)
         if candidate and not installed[id] then
             local strategy = strategies[id]
