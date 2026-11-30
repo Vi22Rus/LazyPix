@@ -157,10 +157,13 @@ _G.SomeIndependentSequence.char.showNext=false
 local noIcon=auto.Read()
 assert(noIcon==nil,"P06 must not show a generic placeholder as a recommendation")
 _G.SomeIndependentSequence.char.showNext=true
+-- Fallback is defined for automatic selection, not for a manually pinned P06.
+assert(auto.SetPreferred("auto"))
 _G.SomeIndependentSequence.char.enabled=false
 local n6, connected6=auto.ConnectionSummary()
-assert(status("P06")=="registered" and n6>=0 and connected6==true,
-    "auto should fall back when sequencer is disabled")
+assert(status("P06")=="registered" and n6>=1 and connected6==true
+    and auto.GetActive()~="P06",
+    "automatic selection should fall back when P06 is disabled")
 _G.SomeIndependentSequence=nil
 -- LP-0040: compact layout hides the full 44-slot HUD but displays
 -- the currently published spell in a separate mini window.
