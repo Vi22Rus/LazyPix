@@ -6,7 +6,7 @@ _G.LazyPixProtocolDiscovery = Protocol
 local installed, states, objects, diagnostics = {}, {}, {}, {}
 local lateCandidates = {P04={},P05={},P06={}}
 local scanStats = {scanned=0, total=0, truncated=false}
-local order = {"P01","P02","P03","P04","P05","P06"}
+local order = {"P01","P02","P03","P04","P05","P06","P07"}
 
 local function public(v)
     return not (type(issecretvalue) == "function" and issecretvalue(v))
@@ -323,7 +323,84 @@ local strategies = {
             return art,spellID,nil,nil,key
         end,
     }
+    P07 = {
+        match = function(t)
+            return renderedSlots(t) ~= nil
+        end,
+        read = function(t)
+            local art,id,key=publishedCue(t)
+            return art,id,nil,nil,key
+        end,
+    },
 }
+-- Independent UI signature: an already rendered 40+ slot rotation HUD.
+-- Detect by a repeated child-frame structure, never by addon/frame names.
+local function renderedSlots(root)
+    if not func(root,"GetChildren") then return nil end
+    local ok, children = pcall(function() return {root:GetChildren()} end)
+    if not ok or not children then return nil end
+    local slots = {}
+    for _, child in ipairs(children) do
+        if func(child,"GetBackdropBorderColor") and func(child,"GetFrameLevel")
+            and func(child,"GetRegions") and func(child,"IsShown") then
+            slots[#slots+1] = child
+        end
+    end
+    if #slots >= 30 and #slots <= 70 then return slots end
+end
+local function publishedIcon(frame)
+    local ok, regions = pcall(function() return {frame:GetRegions()} end)
+    if not ok then return nil end
+    for _, region in ipairs(regions) do
+        local getter=field(region,"GetTexture")
+        if type(getter)=="function" then
+            local success, texture=pcall(getter,region)
+            if success and texture ~= nil then return texture end
+        end
+    end
+end
+local function publishedKey(frame)
+    local fs=field(frame,"keyFS")
+    local getter=field(fs,"GetText")
+    if type(getter)~="function" then return nil end
+    local ok,value=pcall(getter,fs)
+    if ok and public(value) and type(value)=="string" and
+        value~="" and #value<=90 then return value end
+end
+local function publishedCue(root)
+    local slots=renderedSlots(root)
+    if not slots then return nil end
+    local parentLevel
+    local ok,level=pcall(function() return root:GetFrameLevel() end)
+    if ok and public(level) and type(level)=="number" then parentLevel=level end
+    local best,priority=nil,-1
+    for _,frame in ipairs(slots) do
+        local id=spell(field(frame,"spellID"))
+        local shown,visible=pcall(function() return frame:IsShown() end)
+        if id and shown and public(visible) and visible==true then
+            local score=0
+            local okLevel,childLevel=pcall(function() return frame:GetFrameLevel() end)
+            if okLevel and parentLevel and public(childLevel) and
+                type(childLevel)=="number" and childLevel>=parentLevel+7 then
+                score=100 -- actively lit/cast-now icon
+            else
+                local okColor,r,g,b=pcall(function() return frame:GetBackdropBorderColor() end)
+                if okColor and public(r) and public(g) and public(b) and
+                    type(r)=="number" and type(g)=="number" and type(b)=="number" then
+                    if r>.7 and (g>.45 or b<.3) then score=20
+                    elseif g>.65 and r<.6 then score=10 end
+                end
+            end
+            if score>priority and score>0 then
+                best,priority=frame,score
+            end
+        end
+    end
+    if best then
+        local id=spell(field(best,"spellID"))
+        return publishedIcon(best),id,publishedKey(best)
+    end
+end
 local function enumerate()
     local result, seen = {}, {}
     local function add(v)
@@ -376,6 +453,14 @@ local probes = {
         {"mainFrame", function(t) return field(t,"mainFrame") ~= nil end},
         {"spellIcons", function(t) return tableField(t,"spellIcons") ~= nil end},
         {"GetProfile/UpdateFrameSize", function(t) return func(t,"GetProfile") and func(t,"UpdateFrameSize") end},
+    },
+    P07 = {
+        {"published UI slots", function(t) return renderedSlots(t) ~= nil end},
+        {"frame children", function(t) return func(t,"GetChildren") end},
+        {"readable recommendation", function(t)
+            local slots=renderedSlots(t)
+            return slots and #slots>=30
+        end},
     },
     P06 = {
         {"sequence state", function(t)
