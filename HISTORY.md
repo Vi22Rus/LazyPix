@@ -1221,3 +1221,5 @@ LazyG 0.8.30 TEST — независимое затемнение GCD
 **Изменение:** в тесте включён SetPreferred("auto") перед disable P06, проверены ready count и active != P06. Только тест; P01–P07, G Hub, Healbot, RGB, Windows без изменений.
 **Проверка:** новый Actions run https://github.com/Vi22Rus/LazyPix/actions/runs/46353160894, исходный SHA a4fa25b6. Статус сверяется, до результата не заявлять PASS. Игра не проверена.
 **Откат:** прежняя тестовая версия из истории; логика исходных адаптеров не менялась.
+
+**Подтверждённый результат LP-0043:** GitHub Actions run https://github.com/Vi22Rus/LazyPix/actions/runs/46353160894, SHA a4fa25b6, status completed, conclusion SUCCESS, job lua-validation SUCCESS, compile + mock steps PASS. Игровая проверка P07 по-прежнему ожидается.
