@@ -107,3 +107,6 @@
 **GREEN visual disambiguation:** Full HUD сопоставляет отрисованную cue-подсказку с локализованным именем SpellID при двух зелёных рамках; если название не показано, не угадывает выбор. Добавлен регрессионный тест.
 
 **LP-0045 keybinding fallback:** при отсутствии опубликованной клавиши `keyFS` LazyPix проверяет до 180 игровых action slots и привязки дополнительных панелей. Исправлен конфликт fallback с изменением страницы action bar. GitHub Actions #46355704132 — SUCCESS; реальная игра не проверена.
+
+## LP-0046 — 2026-11-30: затемнение иконки по countdown
+В `VisualCueBridge.lua` (0.8.45-dev) добавлено чтение публичного состояния CooldownFrame из выбранного ForeCast UI: Full HUD unnamed slot child, Compact .cd, Halo .cd. Положительный оставшийся cooldown, видимый WAIT или опубликованная GET READY подсказка включают существующий тёмный greyOverlay в LazyPix (четвёртое поле Auto.Read). Отсутствие таймера выключает его. Secret значения в бою не раскрываются, игровая проверка обязательна. Исходный ForeCast не изменяется. Откат f99548ab87ad79eb62dd7bcb2627f012f6a61dc2.
