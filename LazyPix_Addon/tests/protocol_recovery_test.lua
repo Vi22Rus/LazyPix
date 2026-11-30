@@ -128,4 +128,32 @@ proto.Scan=function(...) calls=calls+1; return original(...) end
 clock=7
 for i=1,500 do auto.Tick() end
 assert(calls==0, "idle ticks unexpectedly performed a full rescan")
+-- LP-0034: sixth anonymous sequencer publishes an icon and its own key.
+-- Reading it must never invoke its sequence evaluator.
+local peekCalls=0
+_G.SomeIndependentSequence={
+    Engine={Peek=function() peekCalls=peekCalls+1; error("must not evaluate") end, lanes={st={}}},
+    char={enabled=true, mainKey="SHIFT-3", aoeKey="CTRL-4"},
+    Button={Update=function() end, shown="Published Spell", lane="st",
+        icon={GetTexture=function() return "published-texture" end}},
+    GetSpellIcon=function() error("must not request another texture") end,
+}
+_G.C_Spell.GetSpellInfo=function(name)
+    if name=="Published Spell" then return {spellID=606} end
+end
+proto.Scan()
+assert(status("P06")=="registered","P06 anonymous source not discovered")
+assert(auto.SetPreferred("P06"))
+local icon6, sid6, _, _, binding6=auto.Read()
+assert(icon6=="published-texture" and sid6==606 and binding6=="SHIFT-3",
+    "P06 must forward published icon and its own key")
+assert(peekCalls==0,"P06 must never evaluate the source sequence")
+_G.SomeIndependentSequence.Button.lane="aoe"
+local _, _, _, _, aoeKey=auto.Read()
+assert(aoeKey=="CTRL-4","P06 must follow the displayed lane")
+_G.SomeIndependentSequence.char.enabled=false
+local n6, connected6=auto.ConnectionSummary()
+assert(status("P06")=="registered" and n6>=0 and connected6==true,
+    "auto should fall back when sequencer is disabled")
+_G.SomeIndependentSequence=nil
 print("protocol_recovery_test: PASS")
