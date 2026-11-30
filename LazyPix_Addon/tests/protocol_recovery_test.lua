@@ -156,4 +156,23 @@ local n6, connected6=auto.ConnectionSummary()
 assert(status("P06")=="registered" and n6>=0 and connected6==true,
     "auto should fall back when sequencer is disabled")
 _G.SomeIndependentSequence=nil
+-- P06 late registration: when the producer builds its icon after PLAYER_LOGIN,
+-- the deferred candidate check must find it without a second global scan.
+local lateHost={
+    Engine={Peek=function() error("must not invoke") end,lanes={st={}}},
+    char={enabled=true,mainKey="F9"},
+    Button={Update=function() end,shown="Published Spell"},
+    GetSpellIcon=function() error("must not invoke") end,
+}
+_G.LatePublishedHost=lateHost
+proto.Scan()
+assert(status("P06")=="not-found" or status("P06")=="lost",
+    "P06 should await published icon")
+lateHost.Button.icon={GetTexture=function() return "late-icon" end}
+proto.RefreshLate()
+assert(status("P06")=="registered","P06 delayed icon never registered")
+assert(auto.SetPreferred("P06"))
+local lateTex, _, _, _, lateKey = auto.Read()
+assert(lateTex=="late-icon" and lateKey=="F9","P06 late source not readable")
+_G.LatePublishedHost=nil
 print("protocol_recovery_test: PASS")
