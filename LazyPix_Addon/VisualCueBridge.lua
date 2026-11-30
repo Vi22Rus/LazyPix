@@ -72,6 +72,45 @@ local function visible(frame)
     if method(frame,"IsVisible") then return call(frame,"IsVisible")==true end
     return shown(frame)
 end
+-- Mirror the source's *rendered* CooldownFrame, never calculate a
+-- different GCD or spell cooldown. GetCooldownTimes uses milliseconds.
+-- Secret combat timings are deliberately not examined.
+local function cooldownObject(frame)
+    local cd=field(frame,"cd")
+    if method(cd,"GetCooldownTimes") then return cd end
+    -- In the full HUD the cooldown is an unnamed direct child of each
+    -- icon frame, not a .cd field. Locate it by public widget method.
+    for _,child in ipairs(children(frame)) do
+        if method(child,"GetCooldownTimes") then return child end
+    end
+end
+local function waitingLabel(frame)
+    local label=field(frame,"wait")
+    if label and shown(label) then return true end
+    for _,region in ipairs(regions(frame)) do
+        local text=call(region,"GetText")
+        if type(text)=="string" and text:find("WAIT",1,true)
+            and shown(region) then return true end
+    end
+    return false
+end
+local function activeCountdown(frame)
+    local cd=cooldownObject(frame)
+    if cd then
+        local start,duration=call(cd,"GetCooldownTimes")
+        if type(start)=="number" and type(duration)=="number" and
+            start>0 and duration>0 and
+            type(_G.GetTime)=="function" then
+            local ok,now=pcall(_G.GetTime)
+            if ok and public(now) and type(now)=="number" then
+                return start+duration>now*1000
+            end
+        end
+    end
+    -- The public WAIT label is a reliable fallback while cooldown times
+    -- are protected, or when the producer itself is showing a wait cue.
+    return waitingLabel(frame)
+end
 local function slotsFor(frame)
     local out={}
     if not method(frame,"GetFrameLevel") then return nil end
@@ -142,7 +181,7 @@ local function miniRead()
     if not f or not visible(f) then return end
     local id=idOf(f)
     if id then
-        return icon(f),id,nil,nil,publishedKey(f)
+        return icon(f),id,nil,activeCountdown(f),publishedKey(f)
     end
 end
 local function haloRead()
@@ -163,7 +202,7 @@ local function haloRead()
             if score>bestScore then best,bestScore=f,score end
         end
     end
-    if best then return icon(best),idOf(best),nil,nil,publishedKey(best) end
+    if best then return icon(best),idOf(best),nil,activeCountdown(best),publishedKey(best) end
 end
 -- Full HUD GREEN can highlight both the cue and the "up next" spell.
 -- The rendered HUD caption is the authoritative discriminator when it
@@ -223,7 +262,22 @@ local function hudRead()
             if rank>score then best,score=f,rank end
         end
     end
-    if best then return icon(best),idOf(best),nil,nil,publishedKey(best) end
+    if best then
+        local cd=activeCountdown(best)
+        -- The source may publish GET READY: <spell> 1.5s while its
+        -- CooldownFrame has no public timing in combat. Use that already
+        -- rendered countdown, but only for the selected spell.
+        if not cd and cueInCaption(captions,idOf(best)) then
+            for _,label in ipairs(captions) do
+                if label:find("GET READY:",1,true) and
+                   label:match("(%d+%.?%d*)S") then
+                    cd=true
+                    break
+                end
+            end
+        end
+        return icon(best),idOf(best),nil,cd,publishedKey(best)
+    end
 end
 function Bridge.Read()
     -- The compact window is authoritative when shown. An empty visible
