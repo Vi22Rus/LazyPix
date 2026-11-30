@@ -162,15 +162,20 @@ local n6, connected6=auto.ConnectionSummary()
 assert(status("P06")=="registered" and n6>=0 and connected6==true,
     "auto should fall back when sequencer is disabled")
 _G.SomeIndependentSequence=nil
--- LP-0037: reproduce the actual private-engine + top-level HUD structure.
--- Engine is not exported to _G; UIParent exposes the rendered frame.
+-- LP-0038: real source creates 44 slot frames. The frame holds spellID,
+-- while artwork and Cooldown are separate children/regions, NOT .tex/.cd.
 local panel={GetFrameLevel=function() return 5 end}
 local slots={}
-for i=1,22 do
-    local tex={GetTexture=function() return "published-"..i end}
+for i=1,44 do
+    local region={
+        GetTexture=function() return "published-"..i end,
+        GetDrawLayer=function() return "ARTWORK" end,
+    }
+    local cooldown={GetObjectType=function() return "Cooldown" end}
     local item={
         spellID=i==7 and 707 or 1000+i,
-        tex=tex,cd={},
+        GetRegions=function() return region end,
+        GetChildren=function() return cooldown end,
         GetFrameLevel=function() return i==7 and 13 or 8 end,
         GetBackdropBorderColor=function()
             if i==7 then return 1,0,0,1 end
@@ -182,10 +187,9 @@ for i=1,22 do
     slots[i]=item
 end
 panel.GetChildren=function() return unpack(slots) end
--- This is intentionally NOT an exported _G table, only a UIParent child.
 _G.UIParent={GetChildren=function() return panel end}
 proto.Scan()
-assert(status("P07")=="registered","P07 must discover an anonymous top-level HUD")
+assert(status("P07")=="registered","P07 must recognize slot frame regions/children")
 assert(auto.SetPreferred("P07"))
 local artwork7, spell7, _, _, key7=auto.Read()
 assert(artwork7=="published-7" and spell7==707 and key7=="CTRL-7",
