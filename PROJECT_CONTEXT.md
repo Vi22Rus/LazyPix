@@ -130,3 +130,5 @@ P07 0.8.50-dev не прошёл игровой тест. Ошибка: mini-п�
 
 ## LP-0043 — проверка GitHub Actions по фактическому логу (2026-11-30)
 Run 46352560882: compile PASS, integration mock FAIL tests/protocol_recovery_test.lua:162. Исправлен тест ручного выбора P06, не код адаптера. Новая CI проверка run 46353160894, статус требует подтверждения. Не объявлять рабочим без CI и игры.
+
+**LP-0043 CI verification:** Actions run 46353160894 на SHA a4fa25b6 завершён SUCCESS, luac5.1 и mock tests PASS. Это не подтверждает работоспособность P07 в игровом клиенте.
