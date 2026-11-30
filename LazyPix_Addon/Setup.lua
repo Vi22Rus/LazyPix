@@ -9,6 +9,7 @@ local entries = {}
 local indicator, icon, sizePanel, keybindText
 local shownKeybind = nil
 local currentSpellID, lastTexture = nil, nil
+local currentPublishedKey = nil
 local inheritedDimmed = nil
 local inheritedCooldown = nil
 local greyOverlay = nil
@@ -255,19 +256,28 @@ local function RefreshVisuals()
     SetDimmed(inheritedDimmed == true)
     if greyOverlay then greyOverlay:SetShown(inheritedCooldown == true) end
 end
-local function SetKeybind(spellID)
+local function SetKeybind(spellID, publishedKey)
     if not keybindText then return end
-    local key = keybinds and keybinds.Lookup and keybinds.Lookup(spellID, selected == "P02") or nil
+    local key = nil
+    if type(publishedKey) == "string" and
+       not (issecretvalue and issecretvalue(publishedKey)) and
+       #publishedKey <= 90 and publishedKey ~= "" then
+        key = publishedKey:gsub("SHIFT%-","Shift+"):gsub("CTRL%-","Ctrl+"):gsub("ALT%-","Alt+")
+    end
+    if not key then
+        key = keybinds and keybinds.Lookup and keybinds.Lookup(spellID, selected == "P02") or nil
+    end
     if type(key) ~= "string" then key = nil end
     if shownKeybind == key then return end
     shownKeybind = key
     keybindText:SetText(key or "")
 end
-local function Draw(value, spellID, dimmed, cooldown)
+local function Draw(value, spellID, dimmed, cooldown, publishedKey)
     if not icon or editor then return end
     -- A protected spellID cannot be inspected or passed to our Lua comparisons.
     currentSpellID = ValidSpellID(spellID) and spellID or nil
-    SetKeybind(currentSpellID)
+    currentPublishedKey = publishedKey
+    SetKeybind(currentSpellID, publishedKey)
     inheritedDimmed = Public(dimmed) and type(dimmed) == "boolean" and dimmed or nil
     inheritedCooldown = Public(cooldown) and type(cooldown) == "boolean" and cooldown or nil
     -- Value may be a protected texture handle. Forward it directly.
@@ -499,9 +509,9 @@ local function CreateIndicator()
 end
 local function ReadCurrent()
     if not auto then Draw(nil, nil) return end
-    local texture, spellID, dimmed, cooldown = auto.Read()
+    local texture, spellID, dimmed, cooldown, publishedKey = auto.Read()
     selected = auto.GetActive()
-    Draw(texture, spellID, dimmed, cooldown)
+    Draw(texture, spellID, dimmed, cooldown, publishedKey)
 end
 
 local function StopEditor(silent)
@@ -581,7 +591,7 @@ controller:SetScript("OnEvent", function(_, event, ...)
         event == "ACTIONBAR_SLOT_CHANGED" or event == "ACTIONBAR_PAGE_CHANGED" or
         event == "UPDATE_BONUS_ACTIONBAR" or event == "UPDATE_OVERRIDE_ACTIONBAR" or
         event == "UPDATE_VEHICLE_ACTIONBAR" or event == "SPELLS_CHANGED" then
-        if addonDB and not editor then SetKeybind(currentSpellID) end
+        if addonDB and not editor then SetKeybind(currentSpellID, currentPublishedKey) end
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
         -- No synthetic GCD/rim: source display is authoritative.
     elseif event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_STOP"
