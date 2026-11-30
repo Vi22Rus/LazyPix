@@ -208,7 +208,7 @@ local function update()
             colorIcon:SetAlpha(hp <= db.hpThreshold and 1 or 0)
         else
             if not updateSecretIcon() then
-                -- Fail closed: don't display a false "ready" indication.
+                -- Curve unavailable: never compare protected HP directly.
                 colorIcon:SetAlpha(0)
                 lastHpState = lastHpState .. ", curve=unsupported"
             else
