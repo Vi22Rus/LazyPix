@@ -328,6 +328,12 @@ local strategies = {
         match = function(t)
             return renderedSlots(t) ~= nil or miniShape(t)
         end,
+        -- Register the visual source only while a real recommendation is
+        -- published. Other connected rotations keep working when it is idle.
+        ready = function(t)
+            local art,id=publishedCue(t)
+            return art ~= nil and spell(id) ~= nil
+        end,
         read = function(t)
             local art,id,key=publishedCue(t)
             return art,id,nil,nil,key
@@ -649,7 +655,7 @@ function Protocol.RefreshLate()
             local strategy = strategies[id]
             objects[id] = {source=candidate}
             local ok = Auto.RegisterProvider(id,{
-                priority=10-tonumber(id:sub(2)),
+                priority=(id=="P07") and 12 or (10-tonumber(id:sub(2))),
                 ready=function()
                     if states[id] ~= "registered" then return false end
                     if strategy.ready then
