@@ -26,6 +26,9 @@ assert(auto.RegisterProvider("LEGACY",{
     read=function() return "legacy-icon", 401 end,
 }))
 auto.Scan()
+-- Startup in Setup.lua sets automatic mode again after registration; this
+-- recalculates the winner after Protocol.Scan finishes marking P07 registered.
+assert(auto.SetPreferred("auto"))
 local statuses={}
 for _,row in ipairs(proto.List()) do statuses[row.id]=row.status end
 assert(statuses.P07=="registered","P07 compact-only source must register")
