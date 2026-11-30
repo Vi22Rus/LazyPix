@@ -108,7 +108,30 @@ local slotBindings={
     {157,168,"MULTIACTIONBAR6BUTTON"},
     {169,180,"MULTIACTIONBAR7BUTTON"},
 }
+-- A paged button can advertise a different effective action slot.
+-- Never attach that button's key to its original static slot.
+local slotButtons={
+    {1,12,"ActionButton"},
+    {61,72,"MultiBarBottomLeftButton"},
+    {49,60,"MultiBarBottomRightButton"},
+    {25,36,"MultiBarRightButton"},
+    {37,48,"MultiBarLeftButton"},
+    {145,156,"MultiBar5Button"},
+    {157,168,"MultiBar6Button"},
+    {169,180,"MultiBar7Button"},
+}
+local function fixedButtonMatches(slot)
+    for _,range in ipairs(slotButtons) do
+        if slot>=range[1] and slot<=range[2] then
+            local btn=field(_G,range[3]..(slot-range[1]+1))
+            if btn then return buttonActionSlot(btn)==slot end
+            break
+        end
+    end
+    return true
+end
 local function actionKey(slot)
+    if not fixedButtonMatches(slot) then return nil end
     local getter=_G.GetBindingKey
     if type(getter)~="function" then return nil end
     for _,b in ipairs(slotBindings) do
