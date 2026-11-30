@@ -141,10 +141,10 @@ _G.C_Spell.GetSpellInfo=function(name)
     if name=="Published Spell" then return {spellID=606} end
 end
 proto.Scan()
-assert(status("P06")=="not-found","P06 must wait for published visual state")
+assert(status("P06")=="registered","P06 must connect before producer creates the visual")
 _G.SomeIndependentSequence.Button.icon={GetTexture=function() return "published-texture" end}
 proto.RefreshLate()
-assert(status("P06")=="registered","P06 late anonymous source not discovered")
+assert(status("P06")=="registered","P06 must remain connected after icon appears")
 assert(auto.SetPreferred("P06"))
 local icon6, sid6, _, _, binding6=auto.Read()
 assert(icon6=="published-texture" and sid6==606 and binding6=="SHIFT-3",
