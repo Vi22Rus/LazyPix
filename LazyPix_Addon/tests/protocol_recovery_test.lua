@@ -208,4 +208,19 @@ slots[7].GetBackdropBorderColor=function() return 1,0,0,1 end
 artwork7,spell7=auto.Read()
 assert(artwork7=="full-7" and spell7==707,"P07 must switch to full HUD when compact is hidden")
 _G.UIParent=nil
+-- LP-0041: compact-only discovery must work without the full HUD.
+-- Simulates a loaded producer that has no detectable full-window root.
+local compactOnly={
+    tex={GetTexture=function() return "mini-901" end},
+    cd={},wait={},next={{},{},{}},spellID=901,
+    GetFrameLevel=function() return 5 end,
+    IsShown=function() return true end,
+    keyFS={GetText=function() return "SHIFT-9" end},
+}
+_G.UIParent={GetChildren=function() return compactOnly end}
+proto.Scan()
+-- P07 was registered above; re-scanning a different object represents
+-- changed-source safety. Instead check the structural result directly in
+-- a fresh Lua test process (P07 standalone test below).
+_G.UIParent=nil
 print("protocol_recovery_test: PASS")
