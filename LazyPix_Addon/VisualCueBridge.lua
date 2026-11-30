@@ -94,6 +94,25 @@ local function waitingLabel(frame)
     end
     return false
 end
+-- Forever keeps the public isActive/isOnGCD status readable even when
+-- its startTime/duration and the widget's GetCooldownTimes are secret.
+-- This is the same public spell status used by the source UI to decide
+-- whether a spell is cooling down; do not inspect protected seconds.
+local function activeSpellCooldown(frame)
+    local id=idOf(frame)
+    local get=_G.C_Spell and _G.C_Spell.GetSpellCooldown
+    if not id or type(get)~="function" then return nil end
+    local ok,info=pcall(get,id)
+    if not ok or not public(info) or type(info)~="table" then return nil end
+    local active=field(info,"isActive")
+    if type(active)~="boolean" then return nil end
+    if not active then return false end
+    -- The source populates its swipe with ignoreGCD=true. Avoid dimming
+    -- for a GCD-only animation when the public flag says so.
+    local onGCD=field(info,"isOnGCD")
+    if onGCD==true then return nil end
+    return true
+end
 local function activeCountdown(frame)
     local cd=cooldownObject(frame)
     if cd then
@@ -107,9 +126,12 @@ local function activeCountdown(frame)
             end
         end
     end
-    -- The public WAIT label is a reliable fallback while cooldown times
-    -- are protected, or when the producer itself is showing a wait cue.
-    return waitingLabel(frame)
+    -- WAIT belongs to the source's cue (as opposed to the cooldown
+    -- swipe). It has precedence even when that spell's own CD is clear.
+    if waitingLabel(frame) then return true end
+    local active=activeSpellCooldown(frame)
+    if active~=nil then return active end
+    return false
 end
 local function slotsFor(frame)
     local out={}
