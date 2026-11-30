@@ -1203,3 +1203,12 @@ LazyG 0.8.30 TEST — независимое затемнение GCD
 **Файлы:** ProtocolDiscovery.lua, tests/protocol_recovery_test.lua, tests/p07_compact_test.lua, TOC, CHANGELOG.md, HISTORY.md, PROJECT_CONTEXT.md.
 **Проверки:** CI и игра ещё не подтверждены. **Откат:** 0.8.50-dev.
 **Следующий шаг:** проверить иконку и бинд в реальном WoW, отдельно установить причину, если UI экземпляр не обнаружен.
+
+## LP-0042 — 2026-11-30 (точное время неизвестно, Europe/Stockholm) — Lua CI failure, P06/P07 syntax
+**Компонент:** Lua Addon, 0.8.51-dev, Windows без изменений.
+**Запрос:** пользователь указал на полностью красный GitHub Actions, потребовал прекратить выдавать непроверенный код.
+**Подтверждённая причина по файлу:** отсутствует запятая между соседними элементами таблицы стратегий P06 и P07 в ProtocolDiscovery.lua, то есть Lua 5.1 не может разобрать файл. Ранее зелёный CI не подтверждался; прошлые DEV не были проверены перед передачей.
+**Исправление:** запятая восстановлена. В CI добавлены синтаксическая и исполнительная проверки отдельного tests/p07_compact_test.lua (без mock полного HUD). Workflow: .github/workflows/lazypix-addon-autoconnect-dev.yml.
+**Затронутые файлы:** LazyPix_Addon/ProtocolDiscovery.lua, LazyPix_Addon/tests/p07_compact_test.lua, .github/workflows/lazypix-addon-autoconnect-dev.yml, CHANGELOG.md, HISTORY.md, PROJECT_CONTEXT.md.
+**Проверки:** по исходнику ошибка устранена; запуск luac5.1 и тестов в доступном окружении не выполнен, GitHub Actions SUCCESS ещё не подтверждён; игровой результат неизвестен. Статус DEV.
+**Откат:** коммит до исправления хранится в истории ветки, но содержит синтаксическую ошибку. **Следующий шаг:** проверить и исправить все последующие FAIL по конкретному Actions job log, затем повторить CI и только после PASS передать пользователю DEV на новый игровой тест.
