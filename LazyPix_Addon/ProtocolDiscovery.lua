@@ -279,50 +279,50 @@ local strategies = {
         end,
     },
     P06 = {
-        -- Read a compatible one-button sequencer's already displayed state.
-        -- Never call its rotation evaluator, press handlers, or secure button.
+        -- Observe only the already rendered presentation. No sequence evaluation.
         match = function(t)
-            local e, b, c = tableField(t,"Engine"), tableField(t,"Button"), tableField(t,"char")
+            local e,b,c = tableField(t,"Engine"),tableField(t,"Button"),tableField(t,"char")
             return e and b and c and func(e,"Peek") and
-                tableField(e,"lanes") and func(b,"Update") and
-                field(b,"icon") and func(t,"GetSpellIcon")
+                tableField(e,"lanes") and func(b,"Update") and func(t,"GetSpellIcon")
         end,
         ready = function(t)
-            local c = tableField(t,"char")
+            local c=tableField(t,"char")
             return c and field(c,"enabled") ~= false
         end,
         read = function(t)
-            local b, c = tableField(t,"Button"), tableField(t,"char")
-            -- When the producer hides its next-spell icon, its texture is a\n            -- generic placeholder and must not be presented as a recommendation.\n            if field(c,"showNext") == false then return nil end\n            local shown = field(b,"shown")
-            if type(shown) ~= "string" or shown == "" then return nil end
-            -- The producer has already computed the icon: observe, don't recalculate.
-            local icon = field(b,"icon")
-            local getTexture = field(icon,"GetTexture")
-            if type(getTexture) ~= "function" then return nil end
-            local ok, art = pcall(getTexture,icon)
-            if not ok or art == nil then return nil end
-            local lane = field(b,"lane")
+            local b,c = tableField(t,"Button"),tableField(t,"char")
+            if field(c,"showNext") == false then return nil end
+            local shown=field(b,"shown")
+            if type(shown)~="string" or not public(shown) or shown=="" then return nil end
+            local icon=field(b,"icon")
+            local getTexture=field(icon,"GetTexture")
+            if type(getTexture)~="function" then return nil end
+            local ok,art=pcall(getTexture,icon)
+            if not ok or art==nil then return nil end
+            -- A texture returned by the UI may be secret; forward, never inspect.
+            local lane=field(b,"lane")
             local key
-            if lane == "aoe" then key = field(c,"aoeKey")
-            elseif lane == "st" or lane == nil then key = field(c,"mainKey")
-            else
-                local customKeys = tableField(c,"customKeys")
-                local n = type(lane) == "string" and tonumber(lane:match("^c([3-7])$"))
-                if n then key = customKeys and field(customKeys,n-2) end
-            end
-            if not public(key) or type(key) ~= "string" or key == "" or #key > 90 then key = nil end
-            local spellID
-            local infoFn = C_Spell and C_Spell.GetSpellInfo
-            if type(infoFn) == "function" then
-                local success, info = pcall(infoFn,shown)
-                if success and public(info) and type(info) == "table" then
-                    spellID = spell(field(info,"spellID"))
+            if lane=="aoe" then key=field(c,"aoeKey")
+            elseif lane=="st" or lane==nil then key=field(c,"mainKey")
+            elseif type(lane)=="string" then
+                local n=tonumber(lane:match("^c([3-7])$"))
+                if n then
+                    local keys=tableField(c,"customKeys")
+                    key=keys and field(keys,n-2)
                 end
             end
-            -- The key is published by this source, not a standard action-bar slot.
-            return art, spellID, nil, nil, key
+            if not public(key) or type(key)~="string" or key=="" or #key>90 then key=nil end
+            local spellID
+            local getInfo=C_Spell and C_Spell.GetSpellInfo
+            if type(getInfo)=="function" then
+                local success,info=pcall(getInfo,shown)
+                if success and public(info) and type(info)=="table" then
+                    spellID=spell(field(info,"spellID"))
+                end
+            end
+            return art,spellID,nil,nil,key
         end,
-    },
+    }
 }
 local function enumerate()
     local result, seen = {}, {}
