@@ -138,4 +138,9 @@ end
 art,id,_,shade=auto.Read()
 assert(art=="full-7" and id==707 and shade==true,
     "GREEN countdown caption must dim the selected icon")
+full.GetRegions=function()
+    return {GetText=function() return "GET READY: ALPHA 0.0s" end}
+end
+_,_,_,shade=auto.Read()
+assert(shade==false,"Zero-second GREEN countdown must clear dark film")
 print("visual_cue_bridge_test: PASS")
