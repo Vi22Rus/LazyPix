@@ -100,3 +100,6 @@
 - В новой Windows-сборке имя EXE, .csproj и графических ресурсов — `LazyPix`. Папка языка `%APPDATA%\LazyPix` отличается от исторической; файлы профилей остаются в `%LOCALAPPDATA%\WoWForeverAssistant`.
 - Для установки Lua из каталога `LazyPix_Addon` сохранять папку именно с этим именем: файл `LazyPix_Addon.toc` и относительные пути изображений привязаны к нему.
 - Информация об исторических версиях и изменениях — в [HISTORY.md](HISTORY.md).
+
+## LP-0045 — 2026-11-30: визуальное подключение ротационной рекомендации
+Новая экспериментальная версия Lua **0.8.44-dev** от восстановленного состояния 0.8.43-dev (23 ноября). Анализ оригинала ForeCast.zip: Full HUD (44 Frame children + ARTWORK GetRegions + Frame.spellID), Compact (mini.spellID/mini.tex/keyFS + 3 upcoming), Halo (main/ring icon.id + tex, выделение +6), action bar glow overlays (не содержат spellID — читается обновляемый скрытый HUD). В `VisualCueBridge.lua` единый P07 определяется по анонимной структуре UI и публикует texture+SpellID+key в стандартный AutoConnect. `Setup.lua` отображает опубликованную клавишу, fallback — KeybindDisplay. Предыдущий P06 не восстанавливался. Mock CI #46355336873 успешен; реальный WoW Forever ещё не проверен. Не путать успешный CI и игровую работоспособность. История отката: backup/pre-rollback-2026-11-30, baseline SHA 4f9e67d53aa5.
