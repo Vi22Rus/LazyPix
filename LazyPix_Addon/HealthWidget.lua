@@ -90,32 +90,27 @@ local function scanBags()
     if previewIndex > #available then previewIndex = 1 end
 end
 local function cooldownReady(id)
-    -- WoW Forever may protect cooldown timestamps in combat.  The dedicated
-    -- spell API exposes an explicitly non-secret isActive flag for items.
-    -- Do not perform arithmetic on protected times or assume nil means ready.
-    if C_Spell and C_Spell.GetItemCooldown then
-        local info = C_Spell.GetItemCooldown(id)
-        if info and (not issecretvalue or not issecretvalue(info.isActive))
-            and type(info.isActive) == "boolean" then
-            local enabled = info.isEnabled
-            if (not issecretvalue or not issecretvalue(enabled)) and enabled == false then
-                return false, "spell:disabled"
-            end
-            return not info.isActive, "spell:isActive"
-        end
-    end
-    -- Compatibility fallback for older clients and unavailable spell info.
+    -- Cooldown is informational. Unknown/secret readiness must never force
+    -- the HP-threshold indicator to remain gray.
     local start, duration, enabled
     if C_Container and C_Container.GetItemCooldown then
-        start, duration, enabled = C_Container.GetItemCooldown(id)
+        local ok, a, b, c = pcall(C_Container.GetItemCooldown, id)
+        if ok then start,duration,enabled=a,b,c end
+    elseif C_Item and C_Item.GetItemCooldown then
+        local ok, a, b, c = pcall(C_Item.GetItemCooldown, id)
+        if ok then start,duration,enabled=a,b,c end
     elseif GetItemCooldown then
-        start, duration, enabled = GetItemCooldown(id)
+        local ok, a, b, c = pcall(GetItemCooldown, id)
+        if ok then start,duration,enabled=a,b,c end
     end
-    start, duration, enabled = safeNumber(start), safeNumber(duration), safeNumber(enabled)
-    if enabled == 0 then return false, "container:disabled" end
-    if not start or not duration then return false, "cooldown:unknown" end
-    return duration <= 0 or (GetTime() >= start + duration), "container:time"
+    start,duration,enabled=safeNumber(start),safeNumber(duration),safeNumber(enabled)
+    if enabled == 0 then return false, "item:disabled" end
+    if start==nil or duration==nil then return nil, "item:unknown" end
+    local now=GetTime and safeNumber(GetTime())
+    if not now then return nil,"time:unknown" end
+    return duration<=0 or (now>=start+duration),"item:time"
 end
+
 local function chosen()
     if #available == 0 then return nil end
     if preview then return available[previewIndex] end
@@ -210,8 +205,8 @@ local function update()
         shade:SetAlpha(0)
         if healthShadeBar then healthShadeBar:Hide() end
         if hp ~= nil then
-            colorIcon:SetAlpha((hp <= db.hpThreshold and cdReady) and 1 or 0)
-        elseif cdReady then
+            colorIcon:SetAlpha(hp <= db.hpThreshold and 1 or 0)
+        else
             if not updateSecretIcon() then
                 -- Fail closed: don't display a false "ready" indication.
                 colorIcon:SetAlpha(0)
@@ -219,8 +214,6 @@ local function update()
             else
                 lastHpState = lastHpState .. ", curve=step"
             end
-        else
-            colorIcon:SetAlpha(0)
         end
     else
         itemIcon:Hide()
