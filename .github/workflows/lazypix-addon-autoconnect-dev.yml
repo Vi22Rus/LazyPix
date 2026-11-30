@@ -27,8 +27,10 @@ jobs:
           luac5.1 -p LazyPix_Addon/tests/autoconnect_test.lua
           luac5.1 -p LazyPix_Addon/tests/protocol_recovery_test.lua
           luac5.1 -p LazyPix_Addon/tests/keybind_display_test.lua
+          luac5.1 -p LazyPix_Addon/tests/p07_compact_test.lua
       - name: Auto Connect integration mock
         run: |
           lua5.1 LazyPix_Addon/tests/autoconnect_test.lua
           lua5.1 LazyPix_Addon/tests/protocol_recovery_test.lua
           lua5.1 LazyPix_Addon/tests/keybind_display_test.lua
+          lua5.1 LazyPix_Addon/tests/p07_compact_test.lua
