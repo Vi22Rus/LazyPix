@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: LazyPix
 ## Notes: Auto Connect with anonymous protocol discovery P01-P07
-## Version: 0.8.51-dev
+## Version: 0.8.52-dev
 ## SavedVariablesPerCharacter: SonahRotationSetupDB
 AutoConnect.lua
 ProtocolDiscovery.lua
