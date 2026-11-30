@@ -152,7 +152,7 @@ assert(icon6=="published-texture" and sid6==606 and binding6=="SHIFT-3",
 assert(peekCalls==0,"P06 must never evaluate the source sequence")
 _G.SomeIndependentSequence.Button.lane="aoe"
 local _, _, _, _, aoeKey=auto.Read()
-assert(aoeKey=="CTRL-4","P06 must follow the displayed lane")
+assert(aoeKey=="CTRL-4","P06 must follow the displayed lane")\n_G.SomeIndependentSequence.char.showNext=false\nlocal noIcon=auto.Read()\nassert(noIcon==nil,"P06 must not show a generic placeholder as a recommendation")\n_G.SomeIndependentSequence.char.showNext=true
 _G.SomeIndependentSequence.char.enabled=false
 local n6, connected6=auto.ConnectionSummary()
 assert(status("P06")=="registered" and n6>=0 and connected6==true,
