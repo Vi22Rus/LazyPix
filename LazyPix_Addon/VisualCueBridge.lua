@@ -269,10 +269,9 @@ local function hudRead()
         -- rendered countdown, but only for the selected spell.
         if not cd and cueInCaption(captions,idOf(best)) then
             for _,label in ipairs(captions) do
-                if label:find("GET READY:",1,true) and
-                   label:match("(%d+%.?%d*)S") then
-                    cd=true
-                    break
+                if label:find("GET READY:",1,true) then
+                    local seconds=tonumber(label:match("(%d+%.?%d*)S"))
+                    if seconds and seconds>0 then cd=true break end
                 end
             end
         end
