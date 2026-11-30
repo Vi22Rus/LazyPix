@@ -96,6 +96,7 @@ local function spellTexture(id)
     local ok, value = pcall(f, id)
     if ok then return value end
 end
+local renderedSlots, publishedCue -- forward-declared for the P07 strategy
 local function first(t)
     if type(t) ~= "table" then return nil end
     return field(t,1)
@@ -335,7 +336,7 @@ local strategies = {
 }
 -- Independent UI signature: an already rendered 40+ slot rotation HUD.
 -- Detect by a repeated child-frame structure, never by addon/frame names.
-local function renderedSlots(root)
+renderedSlots = function(root)
     if not func(root,"GetChildren") then return nil end
     local ok, children = pcall(function() return {root:GetChildren()} end)
     if not ok or not children then return nil end
@@ -367,7 +368,7 @@ local function publishedKey(frame)
     if ok and public(value) and type(value)=="string" and
         value~="" and #value<=90 then return value end
 end
-local function publishedCue(root)
+publishedCue = function(root)
     local slots=renderedSlots(root)
     if not slots then return nil end
     local parentLevel
