@@ -32,8 +32,6 @@ assert(auto.SetPreferred("auto"))
 local statuses={}
 for _,row in ipairs(proto.List()) do statuses[row.id]=row.status end
 assert(statuses.P07=="registered","P07 compact-only source must register")
-local debugArt,debugId=auto.Read()
-print("p07-selection-debug",tostring(auto.GetActive()),tostring(debugArt),tostring(debugId))
 assert(auto.GetActive()=="P07","P07 must be selected automatically")
 local art,id,_,_,key=auto.Read()
 assert(art=="mini-901" and id==901 and key=="SHIFT-9",
