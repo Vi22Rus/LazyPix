@@ -19,6 +19,12 @@ assert(loadfile("LazyPix_Addon/AutoConnect.lua"))()
 assert(loadfile("LazyPix_Addon/ProtocolDiscovery.lua"))()
 local auto=assert(_G.LazyPixAutoConnect)
 local proto=assert(_G.LazyPixProtocolDiscovery)
+-- A higher-ranked legacy source exists at the same time. P07 must
+-- mirror the displayed window while it publishes an actual recommendation.
+assert(auto.RegisterProvider("LEGACY",{
+    priority=9,
+    read=function() return "legacy-icon", 401 end,
+}))
 auto.Scan()
 local statuses={}
 for _,row in ipairs(proto.List()) do statuses[row.id]=row.status end
@@ -27,11 +33,13 @@ assert(auto.GetActive()=="P07","P07 must be selected automatically")
 local art,id,_,_,key=auto.Read()
 assert(art=="mini-901" and id==901 and key=="SHIFT-9",
     "P07 must forward compact icon, spell ID and key")
+assert(auto.GetActive()=="P07")
 compact.spellID=902
 compact.tex.GetTexture=function() return "mini-902" end
 art,id=auto.Read()
 assert(art=="mini-902" and id==902,"P07 must update its published cue")
 compact.spellID=nil
 art,id=auto.Read()
-assert(art==nil and id==nil,"P07 must clear an unpublished cue")
+assert(art=="legacy-icon" and id==401 and auto.GetActive()=="LEGACY",
+    "idle P07 must yield to the existing ready provider")
 print("p07_compact_test: PASS")
