@@ -162,42 +162,50 @@ local n6, connected6=auto.ConnectionSummary()
 assert(status("P06")=="registered" and n6>=0 and connected6==true,
     "auto should fall back when sequencer is disabled")
 _G.SomeIndependentSequence=nil
--- LP-0039: HUD shape must be detectable before spells exist, without
--- assuming a cooldown child or exact 44-frame count.
-local panel={GetFrameLevel=function() return 5 end}
+-- LP-0040: compact layout hides the full 44-slot HUD but displays
+-- the currently published spell in a separate mini window.
+local panel={GetFrameLevel=function() return 5 end,IsShown=function() return false end}
 local slots={}
-for i=1,22 do
+for i=1,44 do
     local region={
-        GetTexture=function() return "published-"..i end,
+        GetTexture=function() return "full-"..i end,
         GetDrawLayer=function() return "ARTWORK" end,
     }
-    local item={
-        spellID=nil,
+    slots[i]={
+        spellID=i==7 and 707 or 1000+i,
         GetRegions=function() return region end,
-        GetChildren=function() return end, -- cooldown may be absent
         GetFrameLevel=function() return i==7 and 13 or 8 end,
-        GetBackdropBorderColor=function()
-            if i==7 then return 1,0,0,1 end
-            return .26,.23,.37,1
-        end,
-        IsShown=function() return true end,
+        GetBackdropBorderColor=function() return .26,.23,.37,1 end,
+        IsShown=function() return false end,
     }
-    slots[i]=item
 end
 panel.GetChildren=function() return unpack(slots) end
-_G.UIParent={GetChildren=function() return panel end}
+local mini={
+    tex={GetTexture=function() return "compact-808" end},
+    cd={},wait={},next={{},{},{}},spellID=808,
+    GetFrameLevel=function() return 5 end,
+    IsShown=function() return true end,
+    keyFS={GetText=function() return "ALT-8" end},
+}
+_G.UIParent={GetChildren=function() return panel,mini end}
 proto.Scan()
-assert(status("P07")=="registered","P07 must recognize a pre-render HUD without CD")
+assert(status("P07")=="registered","P07 must recognize anonymous full HUD")
 assert(auto.SetPreferred("P07"))
-local noArt, noID=auto.Read()
-assert(noArt==nil and noID==nil,"P07 must not invent an unpublished spell")
-slots[7].spellID=707
-slots[7].keyFS={GetText=function() return "CTRL-7" end}
 local artwork7,spell7,_,_,key7=auto.Read()
-assert(artwork7=="published-7" and spell7==707 and key7=="CTRL-7",
-    "P07 must read the later published cast-now spell and key")
-slots[7].spellID=nil
-local _,spellAfter=auto.Read()
-assert(spellAfter==nil,"P07 must not replay a stale recommendation")
+assert(artwork7=="compact-808" and spell7==808 and key7=="ALT-8",
+    "P07 must mirror visible compact cue over hidden HUD")
+mini.spellID=nil
+local noArt,noID=auto.Read()
+assert(noArt==nil and noID==nil,"P07 must not replay compact stale spell")
+mini.spellID=809
+mini.tex.GetTexture=function() return "compact-809" end
+artwork7,spell7=auto.Read()
+assert(artwork7=="compact-809" and spell7==809,"P07 must update compact recommendation")
+mini.IsShown=function() return false end
+panel.IsShown=function() return true end
+slots[7].IsShown=function() return true end
+slots[7].GetBackdropBorderColor=function() return 1,0,0,1 end
+artwork7,spell7=auto.Read()
+assert(artwork7=="full-7" and spell7==707,"P07 must switch to full HUD when compact is hidden")
 _G.UIParent=nil
 print("protocol_recovery_test: PASS")
