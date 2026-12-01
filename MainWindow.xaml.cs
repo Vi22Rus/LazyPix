@@ -254,7 +254,7 @@ public partial class MainWindow : Window
         {
             var a = profile.Abilities[i];
             var grid = new Grid { Margin = new Thickness(0,0,0,6), Height = 66 };
-            foreach (var width in new[] { "36", "*", "94", "70", "82", "132" }) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = width == "*" ? new GridLength(1,GridUnitType.Star) : new GridLength(double.Parse(width)) });
+            foreach (var width in new[] { "36", "*", "82", "66", "72", "74", "132" }) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = width == "*" ? new GridLength(1,GridUnitType.Star) : new GridLength(double.Parse(width)) });
             var border = new Border { Background = Brush(i%2==0 ? "#102B47" : "#10253D"), BorderBrush = Brush("#2C4B68"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Child = grid };
             var number = new TextBlock { Text = (i+1).ToString(), Foreground = Brush("#A5C0DB"), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center }; Grid.SetColumn(number,0); grid.Children.Add(number);
             var name = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -265,12 +265,15 @@ public partial class MainWindow : Window
             Grid.SetColumn(name,1); grid.Children.Add(name);
             var key = new TextBlock { Text = a.Key, Foreground = Brush("#F0D6A3"), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, FontWeight = FontWeights.Bold }; Grid.SetColumn(key,2); grid.Children.Add(key);
             var mode = new Button { Content = a.OneShot ? "①" : "⟳", ToolTip = a.OneShot ? L.T("Однократно — нажми для повтора") : L.T("Повтор — нажми для однократного"), FontSize = 25, FontWeight = FontWeights.Bold, Margin = new Thickness(4), Padding = new Thickness(2), MinWidth = 48 }; mode.Click += (_,_) => { if (running) return; a.OneShot = !a.OneShot; Save(); RenderAbilities(); }; Grid.SetColumn(mode,3); grid.Children.Add(mode);
-            var delay = new TextBlock { Text = $"{a.DelayMs}" + (a.RandomExtraMs>0 ? $" +{a.RandomExtraMs}" : "") + L.T(" мс"), Foreground = Brush("#D0DBE6"), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center }; Grid.SetColumn(delay,4); grid.Children.Add(delay);
+            var combatMode = new Button { Content = a.UseOutOfCombat ? L.T("ВСЕГДА") : L.T("БОЙ"), ToolTip = a.UseOutOfCombat ? L.T("Использовать в бою и вне боя") : L.T("Использовать только при боевом сигнале"), FontSize = 11, FontWeight = FontWeights.Bold, Background = Brush(a.UseOutOfCombat ? "#196442" : "#792D36"), BorderBrush = Brush(a.UseOutOfCombat ? "#53D99B" : "#F47F82"), Foreground = System.Windows.Media.Brushes.White, Margin = new Thickness(2), Padding = new Thickness(2) };
+            combatMode.Click += (_,_) => { if (running) return; a.UseOutOfCombat = !a.UseOutOfCombat; Save(); RenderAbilities(); };
+            Grid.SetColumn(combatMode,4); grid.Children.Add(combatMode);
+            var delay = new TextBlock { Text = $"{a.DelayMs}" + (a.RandomExtraMs>0 ? $" +{a.RandomExtraMs}" : "") + L.T(" мс"), Foreground = Brush("#D0DBE6"), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center }; Grid.SetColumn(delay,5); grid.Children.Add(delay);
             var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
             var edit = new Button { Content = ActionIcon("edit"), FontSize = 18, Width = 38, Height = 38, Padding = new Thickness(0), ToolTip = L.T("Изменить параметры") }; edit.Click += (_,_) => { if (running) return; if (EditorDialogs.Ability(this,a,false,selectedClass)) { Save(); RenderAbilities(); } }; actions.Children.Add(edit);
             var repick = new Button { Content = ActionIcon("repick"), FontSize = 18, Width = 38, Height = 38, Padding = new Thickness(0), ToolTip = L.T("Выбрать новый пиксель"), Margin = new Thickness(3,0,0,0) }; repick.Click += (_,_) => RepickAbility(a); actions.Children.Add(repick);
             var remove = new Button { Content = ActionIcon("trash"), FontSize = 20, Width = 38, Height = 38, Padding = new Thickness(0), ToolTip = L.T("Удалить способность"), Margin = new Thickness(3,0,0,0), Foreground = Brush("#FF8B87") }; remove.Click += (_,_) => { if (running) return; profile.Abilities.Remove(a); Save(); RenderAbilities(); }; actions.Children.Add(remove);
-            Grid.SetColumn(actions,5); grid.Children.Add(actions);
+            Grid.SetColumn(actions,6); grid.Children.Add(actions);
             AbilityList.Children.Add(border);
         }
     }
@@ -386,7 +389,7 @@ public partial class MainWindow : Window
     private async void Start_Click(object sender,RoutedEventArgs e) => await StartAsync();
     private async Task StartAsync()
     {
-        if (running || busy || current is not { HostileTarget:not null } p || (!p.HasRegion && p.HealActions.Count==0) || (p.Abilities.Count==0 && p.HealActions.Count==0)) return;
+        if (running || busy || current is not { } p || !((p.HasRegion && p.Abilities.Count > 0 && (p.HostileTarget is not null || p.Abilities.Any(a => a.UseOutOfCombat))) || (p.HealActions.Count > 0 && p.HostileTarget is not null))) return;
         // The virtual bus can remain available after the G HUB application exits.
         // Require the G HUB application itself before starting the rotation.
         bool gHubRunning;
@@ -432,7 +435,7 @@ public partial class MainWindow : Window
     }
     private void UpdateState()
     {
-        StartButton.IsEnabled=!running && !busy && current is { HostileTarget:not null } q && ((q.HasRegion && q.Abilities.Count>0) || q.HealActions.Count>0);
+        StartButton.IsEnabled=!running && !busy && current is { } q && (q.HostileTarget is not null || q.Abilities.Any(a => a.UseOutOfCombat)) && ((q.HasRegion && q.Abilities.Count>0) || (q.HealActions.Count>0 && q.HostileTarget is not null));
         PauseButton.IsEnabled=running;StopButton.IsEnabled=running;TestButton.IsEnabled=running && driver.Connected && !busy;
         ConnectionText.Text=driver.Connected ? L.T("● Система ввода готова") : L.T("○ Подключение при запуске");
         PauseButton.Content = paused ? L.T("▶  Продолжить (") + hotkeySettings.Pause + ")" : L.T("⏸  Пауза (") + hotkeySettings.Pause + ")";
@@ -449,14 +452,26 @@ public partial class MainWindow : Window
         if(!running||paused||scanning||current is not { } p)return;scanning=true;
         try
         {
-            if(p.HostileTarget is not { } indicator){ResetRecognition();return;}
-            using var pixel=new Bitmap(1,1,System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-            using(var g=Graphics.FromImage(pixel))g.CopyFromScreen(indicator.ScreenX,indicator.ScreenY,0,0,new System.Drawing.Size(1,1));
-            bool hostile=indicator.Matches(pixel.GetPixel(0,0));
-            if(!hostile){targetWasPresent=false;ResetRecognition();return;}
-            targetWasPresent=true;
-            // Heal region is sampled first. A matching heal action always preempts the main rotation.
-            if (p.HealRegion is { IsValid:true } hr && p.HealActions is { Count:>0 })
+            // The traffic-light pixel gates combat-only abilities; opted-in abilities
+            // may still match the recommendation pixel while this signal is absent.
+            bool hostile = false;
+            if (p.HostileTarget is { } indicator)
+            {
+                using var pixel = new Bitmap(1,1,System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                using (var g = Graphics.FromImage(pixel))
+                    g.CopyFromScreen(indicator.ScreenX,indicator.ScreenY,0,0,new System.Drawing.Size(1,1));
+                hostile = indicator.Matches(pixel.GetPixel(0,0));
+            }
+            if (!hostile && !p.Abilities.Any(a => a.UseOutOfCombat))
+            {
+                targetWasPresent = false;
+                ResetRecognition();
+                return;
+            }
+            targetWasPresent = hostile;
+            if (!hostile) { activeHeal = null; healLatched = false; lastHealTicks = -1; }
+            // Heal actions keep their original traffic-light gate and priority.
+            if (hostile && p.HealRegion is { IsValid:true } hr && p.HealActions is { Count:>0 })
             {
                 using var healBitmap=new Bitmap(hr.Width,hr.Height,System.Drawing.Imaging.PixelFormat.Format32bppArgb);
                 using(var hg=Graphics.FromImage(healBitmap))hg.CopyFromScreen(hr.X,hr.Y,0,0,healBitmap.Size);
@@ -479,7 +494,7 @@ public partial class MainWindow : Window
             if(!p.HasRegion || p.Abilities.Count==0)return;
             using var bitmap=new Bitmap(p.Width,p.Height,System.Drawing.Imaging.PixelFormat.Format32bppArgb);
             using(var g=Graphics.FromImage(bitmap))g.CopyFromScreen(p.X,p.Y,0,0,bitmap.Size);
-            var matches=p.Abilities.Where(a=>a.Matches(bitmap,p.Tolerance)).ToList();
+            var matches=p.Abilities.Where(a => (hostile || a.UseOutOfCombat) && a.Matches(bitmap,p.Tolerance)).ToList();
             if(matches.Count!=1)
             {
                 if(matches.Count>1 && lastMatch!="AMBIGUOUS")

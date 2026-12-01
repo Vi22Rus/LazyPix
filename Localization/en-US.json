@@ -139,5 +139,11 @@
   "Нажмите нужную кнопку мыши в этом окне.": "Press the desired mouse button in this window.",
   "Выход": "Exit",
   "Случайная добавка (мс)": "Random addition (ms)",
-  "Проверь название, клавишу и задержки 0–5000 мс.": "Check the name, key, and delays (0–5000 ms)."
+  "Проверь название, клавишу и задержки 0–5000 мс.": "Check the name, key, and delays (0–5000 ms).",
+  "Использовать вне боя": "Use outside combat",
+  "Разрешить при отсутствии боевого сигнала светофора": "Allow when the traffic-light combat signal is absent",
+  "ВСЕГДА": "ALWAYS",
+  "БОЙ": "COMBAT",
+  "Использовать в бою и вне боя": "Use in and out of combat",
+  "Использовать только при боевом сигнале": "Use only with combat signal"
 }

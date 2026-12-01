@@ -170,6 +170,7 @@ public sealed class EditorDialogs
         var alt = new CheckBox { Content = "Alt", IsChecked = original.Contains("ALT"), Foreground = Brushes.White, Margin = new Thickness(12,6,0,0) };
         var keyRow = new StackPanel { Orientation = Orientation.Horizontal }; keyRow.Children.Add(key); keyRow.Children.Add(ctrl); keyRow.Children.Add(shift); keyRow.Children.Add(alt); panel.Children.Add(keyRow);
         var once = new CheckBox { Content = L.T("Использовать один раз до смены иконки"), IsChecked = ability.OneShot, Foreground = Brushes.White, Margin = new Thickness(0,12,0,4) }; panel.Children.Add(once);
+        var outOfCombat = new CheckBox { Content = L.T("Использовать вне боя"), IsChecked = ability.UseOutOfCombat, Foreground = Brushes.White, Margin = new Thickness(0,4,0,4), ToolTip = L.T("Разрешить при отсутствии боевого сигнала светофора") }; panel.Children.Add(outOfCombat);
         var delayRow = new StackPanel { Orientation = Orientation.Horizontal };
         var baseColumn = new StackPanel { Width = 190, Margin = new Thickness(0,0,12,0) };
         baseColumn.Children.Add(Label(L.T("Дополнительная задержка (мс)")));
@@ -179,12 +180,12 @@ public sealed class EditorDialogs
         var randomExtra = Input((isNew ? 0 : ability.RandomExtraMs).ToString()); randomColumn.Children.Add(randomExtra);
         delayRow.Children.Add(baseColumn); delayRow.Children.Add(randomColumn); panel.Children.Add(delayRow);
         panel.Children.Add(new TextBlock { Text = L.T("Образец: ") + $"RGB({ability.R},{ability.G},{ability.B})  •  ({ability.X},{ability.Y})", Foreground = Brushes.LightSteelBlue, Margin = new Thickness(0,8,0,0) });
-        var w = new Window { Title = isNew ? L.T("Новая способность") : L.T("Редактирование способности"), Width = 480, Height = 550, MinWidth = 420, MinHeight = 480, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = new SolidColorBrush(Color.FromRgb(12,29,49)), Foreground = Brushes.White, Owner = owner, Content = scroll };
+        var w = new Window { Title = isNew ? L.T("Новая способность") : L.T("Редактирование способности"), Width = 480, Height = 580, MinWidth = 420, MinHeight = 510, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = new SolidColorBrush(Color.FromRgb(12,29,49)), Foreground = Brushes.White, Owner = owner, Content = scroll };
         var save = new Button { Content = L.T("Сохранить"), HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0,16,0,12), MinWidth = 140 };
         save.Click += (_,_) => {
             var binding = (ctrl.IsChecked == true ? "Ctrl+" : "") + (shift.IsChecked == true ? "Shift+" : "") + (alt.IsChecked == true ? "Alt+" : "") + key.Text.Trim();
             if (string.IsNullOrWhiteSpace(name.Text) || !GHubKeys.TryParse(binding, out _, out _) || !int.TryParse(delay.Text, out int d) || d < 0 || d > 5000 || !int.TryParse(randomExtra.Text, out int extra) || extra < 0 || extra > 5000) { Notice(w,L.T("Проверка данных"),L.T("Проверь название, клавишу и задержки 0–5000 мс.")); return; }
-            ability.Name = SpellCatalog.CanonicalName(className,name.Text.Trim()); ability.Key = binding; ability.OneShot = once.IsChecked == true; ability.DelayMs = d; ability.RandomExtraMs = extra; w.DialogResult = true;
+            ability.Name = SpellCatalog.CanonicalName(className,name.Text.Trim()); ability.Key = binding; ability.OneShot = once.IsChecked == true; ability.UseOutOfCombat = outOfCombat.IsChecked == true; ability.DelayMs = d; ability.RandomExtraMs = extra; w.DialogResult = true;
         };
         panel.Children.Add(save);
         return w.ShowDialog() == true;

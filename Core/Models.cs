@@ -71,6 +71,8 @@ public sealed class Ability
     public List<AbilityPixel>? Pattern { get; set; }
     public string Key { get; set; } = "1";
     public bool OneShot { get; set; } = false;
+    // Opt-in: old saved profiles without this field stay combat-only.
+    public bool UseOutOfCombat { get; set; } = false;
     public int DelayMs { get; set; } = 200;
     public int RandomExtraMs { get; set; } = 0;
     public override string ToString() => $"{Name} | ({X},{Y}) RGB({R},{G},{B}) | {Key}{(OneShot ? " | ОДИН РАЗ" : " | повтор")}";
