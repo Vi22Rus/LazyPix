@@ -14,9 +14,12 @@ assert(source:find('itemButton:HookScript("OnMouseUp"',1,true),
     "item frame must support Shift-right-click settings")
 assert(source:find('if button == "LeftButton" and IsShiftKeyDown() then return end',1,true),
     "shift-left circle click must not change traffic mode")
-assert(not source:find('if settings:IsShown() then settings:Hide() else settings:Show() end',1,true)
-    or source:find('elseif msg == "settings" then',1,true),
-    "circle must never toggle settings closed on repeated mouse events")
+local circleHandler=assert(source:match(
+    '(circle:SetScript%("OnClick".-)    buildSettings%(%))'),
+    "circle click handler missing")
+assert(not circleHandler:find('settings:Hide()',1,true) and
+       circleHandler:find('openHealthSettings()',1,true),
+    "circle Shift-right click must only open settings, never close them")
 local segment=assert(source:match(
     "(local rootDragging = false.-)local function build%("),
     "production drag/settings functions missing")
