@@ -13,7 +13,7 @@ assert(source:find('setTrafficMode("green")',1,true) and
        source:find('setTrafficMode("orange")',1,true),
     "both click handlers must use localized message function")
 local segment=assert(source:match(
-    "(local function trafficModeMessage%b()%s*.-)local function ensureDB%b%(%s*%)"),
+    "(local function trafficModeMessage.-)local function ensureDB%("),
     "traffic localization functions missing")
 local oldLocale,oldChat,oldTime=GetLocale,DEFAULT_CHAT_FRAME,GetTime
 local locale,output="ruRU",{}
