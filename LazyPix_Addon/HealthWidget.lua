@@ -356,6 +356,33 @@ local function buildSettings()
     slider(settings, "3. Circle diameter / Диаметр кружка", 10, 20, -265, "diameter", " px")
     settings:Hide()
 end
+-- Shared drag handlers for the consumable frame and the traffic circle.
+-- The circle exists even if the player has no health potion/stone.
+local rootDragging = false
+local function startRootDrag()
+    if not IsShiftKeyDown() or InCombatLockdown() then return end
+    rootDragging = true
+    root:StartMoving()
+end
+local function stopRootDrag()
+    if not rootDragging then return end
+    rootDragging = false
+    root:StopMovingOrSizing()
+    if InCombatLockdown() then return end
+    local x, y = root:GetCenter()
+    local ux, uy = UIParent:GetCenter()
+    if x and y and ux and uy then
+        db.position = {x = x - ux, y = y - uy}
+        root:ClearAllPoints()
+        root:SetPoint("CENTER", UIParent, "CENTER", db.position.x, db.position.y)
+    end
+end
+local function openHealthSettings()
+    -- Opening must be idempotent: a duplicated mouse event or modifier
+    -- transition must never immediately hide the window.
+    if InCombatLockdown() then return end
+    if settings and not settings:IsShown() then settings:Show() end
+end
 local function build()
     root = CreateFrame("Frame", "LazyPixHealthRoot", UIParent)
     root:SetFrameStrata("HIGH")
@@ -391,18 +418,13 @@ local function build()
     healthShadeBar:SetValue(100)
     healthShadeBar:EnableMouse(false)
     healthShadeBar:Hide()
-    itemButton:SetScript("OnDragStart", function()
-        if IsShiftKeyDown() and not InCombatLockdown() then root:StartMoving() end
-    end)
-    itemButton:SetScript("OnDragStop", function()
-        if InCombatLockdown() then return end
-        root:StopMovingOrSizing()
-        local x, y = root:GetCenter()
-        local ux, uy = UIParent:GetCenter()
-        if x and y and ux and uy then
-            db.position = {x = x - ux, y = y - uy}
-            root:ClearAllPoints()
-            root:SetPoint("CENTER", UIParent, "CENTER", db.position.x, db.position.y)
+    itemButton:SetScript("OnDragStart", startRootDrag)
+    itemButton:SetScript("OnDragStop", stopRootDrag)
+    -- Only observe the secure button's mouse-up; do not change its
+    -- registered secure left-button item action.
+    itemButton:HookScript("OnMouseUp", function(_, button)
+        if button == "RightButton" and IsShiftKeyDown() then
+            openHealthSettings()
         end
     end)
     -- Non-secure preview overlay: only visible while Sonah setup is active.
@@ -449,23 +471,24 @@ local function build()
     circle:SetFrameLevel(itemButton:GetFrameLevel() + 15)
     -- Fire once per click, on button release; Down+Up caused double chat.
     circle:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    -- Dragging the visible circle works when no consumable icon exists.
+    circle:RegisterForDrag("LeftButton")
+    circle:SetScript("OnDragStart", startRootDrag)
+    circle:SetScript("OnDragStop", stopRootDrag)
     circleTexture = circle:CreateTexture(nil, "ARTWORK")
     circleTexture:SetAllPoints()
     circleTexture:SetTexture("Interface\\AddOns\\LazyPix_Addon\\CircleGreen.tga")
     -- Masked circular color: WoW's circular portrait mask is an alpha texture.
     circleTexture:SetTexCoord(0, 1, 0, 1)
     circle:SetScript("OnClick", function(_, button)
-        -- Shift + right click opens settings; do not change traffic mode.
+        -- Shift + right click opens settings; never toggle/close it on
+        -- repeated mouse-up events. Close with the window's X instead.
         if button == "RightButton" and IsShiftKeyDown() then
-            if InCombatLockdown() then
-                if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cff7db9ffLazyPix:|r Settings cannot be opened in combat.") end
-                return
-            end
-            if settings then
-                if settings:IsShown() then settings:Hide() else settings:Show() end
-            end
+            openHealthSettings()
             return
         end
+        -- Shift + left button is reserved for moving the traffic circle.
+        if button == "LeftButton" and IsShiftKeyDown() then return end
         if button == "LeftButton" then setTrafficMode("green")
         elseif button == "RightButton" then setTrafficMode("orange")
         else return end
