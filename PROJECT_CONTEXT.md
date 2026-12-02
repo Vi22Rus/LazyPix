@@ -115,3 +115,6 @@
 
 ## LP-0047 (2026-11-30) — combat cooldown dim fix
 Пользователь сообщил: затемнение на 0.8.45-dev не работает. В 0.8.46-dev `VisualCueBridge.lua` дополнительно читает `C_Spell.GetSpellCooldown(id).isActive` (NeverSecret), когда у исходного CooldownFrame недоступны timestamps; `isOnGCD` не заменяет фактический cooldown source (source использует ignoreGCD=true). Путь к существующему `greyOverlay` прежний. Secret time numbers никогда не сравниваются. Github Actions #46366648725 SUCCESS, в игре новая версия ещё не подтверждена.
+
+## LP-0048 — 2026-12-02: движение/каст светофор, чат
+В `HealthWidget.lua` двойное сообщение было вызвано `RegisterForClicks` с Down+Up одновременно. В 0.8.47-dev зарегистрированы только `LeftButtonUp` и `RightButtonUp`; чат-сообщения единственные и локализованные через GetLocale(): зелёное «Каст на ходу выкл.» / «Cast while moving OFF.»; оранжевое «Каст на ходу вкл.» / «Cast while moving ON.». Slash-команды green/orange используют тот же обработчик; переключение режима и Shift+ПКМ без изменения. Тест `traffic_messages_test.lua` через реальный production-function extract + WoW mock подключён к Actions. Run 46809513467 SUCCESS; в игре новая версия не проверена. Откат к последнему коду до LP-0048 (0.8.46-dev), см. историю git.
