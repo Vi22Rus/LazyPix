@@ -46,6 +46,27 @@ local function clamp(n, lo, hi)
     n = tonumber(n) or lo
     return math.max(lo, math.min(hi, math.floor(n + 0.5)))
 end
+-- Movement-casting mode messages: localized and colored like the signal.
+local function trafficModeMessage(mode)
+    local russian = type(GetLocale)=="function" and GetLocale()=="ruRU"
+    local label
+    if mode=="green" then
+        label=russian and "Каст на ходу выкл." or "Cast while moving OFF."
+        return "|cff22e34d"..label.."|r"
+    elseif mode=="orange" then
+        label=russian and "Каст на ходу вкл." or "Cast while moving ON."
+        return "|cffffa020"..label.."|r"
+    end
+end
+local function setTrafficMode(mode)
+    if mode~="green" and mode~="orange" then return end
+    db.trafficMode=mode
+    forceManualUntil=(GetTime() or 0)+2
+    local text=trafficModeMessage(mode)
+    if text and DEFAULT_CHAT_FRAME then
+        DEFAULT_CHAT_FRAME:AddMessage(text)
+    end
+end
 local function ensureDB()
     SonahRotationSetupDB = SonahRotationSetupDB or {}
     db = SonahRotationSetupDB
@@ -426,7 +447,8 @@ local function build()
     circle:EnableMouse(true)
     circle:SetFrameStrata("DIALOG")
     circle:SetFrameLevel(itemButton:GetFrameLevel() + 15)
-    circle:RegisterForClicks("LeftButtonUp", "RightButtonUp", "LeftButtonDown", "RightButtonDown")
+    -- Fire once per click, on button release; Down+Up caused double chat.
+    circle:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     circleTexture = circle:CreateTexture(nil, "ARTWORK")
     circleTexture:SetAllPoints()
     circleTexture:SetTexture("Interface\\AddOns\\LazyPix_Addon\\CircleGreen.tga")
@@ -444,13 +466,9 @@ local function build()
             end
             return
         end
-        if button == "LeftButton" then db.trafficMode = "green"
-        elseif button == "RightButton" then db.trafficMode = "orange"
+        if button == "LeftButton" then setTrafficMode("green")
+        elseif button == "RightButton" then setTrafficMode("orange")
         else return end
-        forceManualUntil = GetTime() + 2
-        if DEFAULT_CHAT_FRAME then
-            DEFAULT_CHAT_FRAME:AddMessage("|cff7db9ffLazyPix 0.8.2:|r circle click -> " .. db.trafficMode)
-        end
         update()
     end)
     buildSettings()
@@ -476,8 +494,7 @@ local function command(msg)
         if #available > 0 then previewIndex = previewIndex % #available + 1 end
         update()
     elseif msg == "green" or msg == "orange" then
-        db.trafficMode = msg
-        forceManualUntil = GetTime() + 2
+        setTrafficMode(msg)
         update()
     elseif msg == "status" then
         local speed = GetUnitSpeed and safeNumber(GetUnitSpeed("player"))
