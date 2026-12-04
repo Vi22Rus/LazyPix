@@ -263,7 +263,7 @@ local function SetKeybind(spellID, publishedKey)
         publishedKey~="" and #publishedKey<=90 and publishedKey or nil
     if not key then
         key = keybinds and keybinds.Lookup and
-            keybinds.Lookup(spellID, selected == "P02" or selected == "P07") or nil
+            keybinds.Lookup(spellID, selected == "P02" or selected == "P07" or selected == "P08") or nil
     end
     if type(key) ~= "string" then key = nil end
     if shownKeybind == key then return end
