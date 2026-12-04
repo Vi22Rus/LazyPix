@@ -1,11 +1,12 @@
 ## Interface: 16001
 ## Title: LazyPix
 ## Notes: Anonymous Auto Connect with published rotation icons and keybindings
-## Version: 0.8.48-dev
+## Version: 0.8.49-dev
 ## SavedVariablesPerCharacter: SonahRotationSetupDB
 AutoConnect.lua
 ProtocolDiscovery.lua
 VisualCueBridge.lua
+SealQueueBridge.lua
 KeybindDisplay.lua
 Setup.lua
 HealthWidget.lua
