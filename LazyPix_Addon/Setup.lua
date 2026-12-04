@@ -1,13 +1,14 @@
--- LazyPix 0.8.30 TEST - separate GCD dimming from cosmetic perimeter animation.
+-- LazyPix 0.8.31 TEST - unified settings and optional mount visibility.
 -- The recommendation is produced only by the source addon. LazyPix never casts spells.
 local controller = CreateFrame("Frame")
 local adapters = {}
 local preference = "auto"
 local selected, editor, index = nil, false, 1
 local entries = {}
-local elapsed, detectElapsed = 0, 0
+local elapsed, detectElapsed, mountElapsed = 0, 0, 0
 local startupElapsed, startupAnnounced = 0, false
 local indicator, icon, sizePanel
+local hasRecommendation = false
 local currentSpellID, lastTexture = nil, nil
 local visualElapsed, dimElapsed = 0, 0
 local cosmeticStart, COSMETIC_SECONDS = nil, 1.5
@@ -84,6 +85,28 @@ local function UpdateRimProgress(progress)
 end
 local FRAME_MIN, FRAME_MAX, FRAME_DEFAULT = 32, 160, 52
 local addonDB
+-- Mount/flying detection must not inspect protected (secret) API results.
+local function PublicBoolean(fn, ...)
+    if type(fn) ~= "function" then return false end
+    local ok, value = pcall(fn, ...)
+    if not ok or (issecretvalue and issecretvalue(value)) then return false end
+    return value == true
+end
+local function HideOnMount()
+    if not addonDB or not addonDB.hideOnMount then return false end
+    return PublicBoolean(IsMounted)
+        or PublicBoolean(IsFlying)
+        or PublicBoolean(UnitOnTaxi, "player")
+end
+local function RefreshMountVisibility()
+    if not indicator then return end
+    local visible = not HideOnMount() and (editor or hasRecommendation)
+    if visible then
+        if not indicator:IsShown() then indicator:Show() end
+    elseif indicator:IsShown() then
+        indicator:Hide()
+    end
+end
 -- Forward declarations: PLAYER_LOGIN uses these values before minimap setup code below.
 local minimapAngle = 135
 local PlaceMinimapButton
@@ -378,7 +401,7 @@ local function ShowHelp()
     Msg("/lazypix status — состояние светофора и хилпота")
     Msg("/lazypix settings — настройки; /lazypix item next — следующий предмет")
     Msg("/lazypix green | orange — переключить цвет светофора")
-    Msg("Фрейм ротации: Shift+ЛКМ — переместить; Shift+ПКМ — ширина и высота (32–160)")
+    Msg("Фрейм ротации: Shift+ЛКМ — переместить; Shift+ПКМ — все настройки")
 end
 
 -- WoW Forever may mark combat-derived values as secret. Never branch, compare,
@@ -442,14 +465,17 @@ local function Draw(value, spellID)
     -- Value may be a protected texture handle. Forward it directly.
     if issecretvalue and issecretvalue(value) then
         icon:SetTexture(value)
-        indicator:Show()
+        hasRecommendation = true
+        RefreshMountVisibility()
     elseif value then
         icon:SetTexture(value)
         icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        indicator:Show()
+        hasRecommendation = true
+        RefreshMountVisibility()
     else
         icon:SetTexture(nil)
-        indicator:Hide()
+        hasRecommendation = false
+        RefreshMountVisibility()
         SetDimmed(false)
     end
     RefreshVisuals()
@@ -481,66 +507,98 @@ end
 
 local function CreateSizePanel()
     if sizePanel then return sizePanel end
-    local panel = CreateFrame("Frame", "LazyPixRotationSizeSettings", UIParent)
-    panel:SetSize(270, 170)
+    local panel = CreateFrame("Frame", "LazyPixUnifiedSettings", UIParent, "BackdropTemplate")
+    panel:SetSize(450, 655)
     panel:SetFrameStrata("DIALOG")
     panel:SetClampedToScreen(true)
-    panel:SetPoint("TOPLEFT", indicator, "TOPRIGHT", 12, 0)
+    panel:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
     panel:EnableMouse(true)
-    local bg = panel:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetColorTexture(0.06, 0.07, 0.09, 0.96)
-    local title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    title:SetPoint("TOPLEFT", panel, "TOPLEFT", 14, -14)
-    title:SetText("LazyPix — размер фрейма")
-    local close = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    close:SetSize(28, 24)
-    close:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -8, -8)
-    close:SetText("X")
-    close:SetScript("OnClick", function() panel:Hide() end)
+    panel:SetMovable(true)
+    panel:RegisterForDrag("LeftButton")
+    panel:SetScript("OnDragStart", function(self) if not InCombat() then self:StartMoving() end end)
+    panel:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+    if panel.SetBackdrop then
+        panel:SetBackdrop({
+            bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+            edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+            edgeSize = 24,
+            insets = { left=8, right=8, top=8, bottom=8 },
+        })
+    end
+    local title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("TOP", panel, "TOP", 0, -20)
+    title:SetText("LazyPix — все настройки")
+    local close = CreateFrame("Button", nil, panel, "UIPanelCloseButton")
+    close:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -5, -5)
 
-    local function MakeSlider(label, y, initial, field)
+    local rotationHeading = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    rotationHeading:SetPoint("TOPLEFT", panel, "TOPLEFT", 20, -55)
+    rotationHeading:SetText("Основной фрейм рекомендаций")
+    local refreshers = {}
+    local function MakeSlider(label, y, field)
         local caption = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        caption:SetPoint("TOPLEFT", panel, "TOPLEFT", 15, y)
-        local slider = CreateFrame("Slider", nil, panel)
-        slider:SetOrientation("HORIZONTAL")
-        slider:SetSize(228, 16)
-        slider:SetPoint("TOPLEFT", panel, "TOPLEFT", 20, y - 26)
+        caption:SetPoint("TOPLEFT", panel, "TOPLEFT", 22, y)
+        local slider = CreateFrame("Slider", nil, panel, "OptionsSliderTemplate")
+        slider:SetPoint("TOPLEFT", caption, "BOTTOMLEFT", 10, -13)
+        slider:SetSize(300, 16)
         slider:SetMinMaxValues(FRAME_MIN, FRAME_MAX)
         slider:SetValueStep(1)
-        slider:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
-        local track = slider:CreateTexture(nil, "BACKGROUND")
-        track:SetAllPoints()
-        track:SetColorTexture(0.2, 0.23, 0.28, 1)
-        slider:SetValue(initial)
-        caption:SetText(label .. ": " .. initial)
-        slider:SetScript("OnValueChanged", function(self, raw)
-            if InCombat() then return end
+        if slider.SetObeyStepOnDrag then slider:SetObeyStepOnDrag(true) end
+        local valueLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        valueLabel:SetPoint("LEFT", slider, "RIGHT", 15, 0)
+        slider:SetScript("OnValueChanged", function(_, raw)
             local value = ClampSize(raw)
-            caption:SetText(label .. ": " .. value)
-            if field == "width" then
+            valueLabel:SetText(tostring(value) .. " px")
+            if InCombat() then return end
+            if field == "frameWidth" then
                 SaveFrameSize(value, addonDB.frameHeight)
             else
                 SaveFrameSize(addonDB.frameWidth, value)
             end
         end)
-        return slider
+        refreshers[#refreshers + 1] = function() slider:SetValue(addonDB[field]) end
+        caption:SetText(label)
     end
-    panel.widthSlider = MakeSlider("Ширина", -45, addonDB.frameWidth, "width")
-    panel.heightSlider = MakeSlider("Высота", -107, addonDB.frameHeight, "height")
+    MakeSlider("Ширина основного фрейма", -88, "frameWidth")
+    MakeSlider("Высота основного фрейма", -157, "frameHeight")
+
+    local healthHeading = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    healthHeading:SetPoint("TOPLEFT", panel, "TOPLEFT", 20, -233)
+    healthHeading:SetText("Светофор и фрейм хилпота")
+    if LazyPixHealthWidget and LazyPixHealthWidget.AddSettingsControls then
+        panel.healthRefresh = LazyPixHealthWidget.AddSettingsControls(panel)
+    end
+
+    local mountToggle = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+    mountToggle:SetPoint("TOPLEFT", panel, "TOPLEFT", 20, -582)
+    local mountText = mountToggle:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    mountText:SetPoint("LEFT", mountToggle, "RIGHT", 5, 0)
+    mountText:SetText("Скрывать основной фрейм на маунте / в полёте")
+    mountToggle:SetScript("OnClick", function(self)
+        if InCombat() then
+            self:SetChecked(addonDB.hideOnMount)
+            return
+        end
+        addonDB.hideOnMount = self:GetChecked() and true or false
+        RefreshMountVisibility()
+    end)
+    panel.RefreshControls = function()
+        for _, fn in ipairs(refreshers) do fn() end
+        if panel.healthRefresh then panel.healthRefresh() end
+        mountToggle:SetChecked(addonDB.hideOnMount)
+    end
     panel:Hide()
     sizePanel = panel
     return panel
 end
 
 local function ToggleSizePanel()
-    if InCombat() then Msg("Размер фрейма можно менять только вне боя.") return end
+    if InCombat() then Msg("Настройки доступны только вне боя.") return end
     local panel = CreateSizePanel()
     if panel:IsShown() then
         panel:Hide()
     else
-        panel.widthSlider:SetValue(addonDB.frameWidth)
-        panel.heightSlider:SetValue(addonDB.frameHeight)
+        panel.RefreshControls()
         panel:Show()
     end
 end
@@ -650,7 +708,7 @@ local function CreateIndicator()
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine("LazyPix: " .. (selected or "no source"))
         GameTooltip:AddLine("Shift + ЛКМ — переместить", 0.8, 0.8, 0.8)
-        GameTooltip:AddLine("Shift + ПКМ — размер фрейма", 0.8, 0.8, 0.8)
+        GameTooltip:AddLine("Shift + ПКМ — все настройки", 0.8, 0.8, 0.8)
         GameTooltip:Show()
     end)
     indicator:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -674,6 +732,7 @@ local function StopEditor(silent)
     SetDimmed(false)
     if LazyPixHealthWidget then LazyPixHealthWidget.SetPreview(false) end
     ReadCurrent()
+    RefreshMountVisibility()
     UpdateCosmeticRim()
     if not silent then Msg("Режим настройки выключен.") end
 end
@@ -689,7 +748,7 @@ local function StartEditor()
     entries, editor = list, true
     index = math.max(1, math.min(#entries, tonumber(addonDB.indices.spellbook) or 1))
     -- Keep the decorative preview border hidden: it obscures ability icon pixels.
-    indicator:Show() -- Preview is visible even without a live recommendation.
+    RefreshMountVisibility() -- Mount setting also applies to the spellbook preview.
     currentSpellID = nil
     SetDimmed(false)
     icon:SetTexture(entries[index].icon)
@@ -701,6 +760,9 @@ end
 controller:RegisterEvent("PLAYER_LOGIN")
 controller:RegisterEvent("ADDON_LOADED")
 controller:RegisterEvent("PLAYER_REGEN_DISABLED")
+controller:RegisterEvent("PLAYER_MOUNT_DISPLAY_CHANGED")
+controller:RegisterEvent("UNIT_AURA")
+controller:RegisterEvent("PLAYER_ENTERING_WORLD")
 controller:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
 controller:RegisterEvent("UNIT_SPELLCAST_START")
 controller:RegisterEvent("UNIT_SPELLCAST_STOP")
@@ -716,12 +778,16 @@ controller:SetScript("OnEvent", function(_, event, ...)
         if type(addonDB.minimapAngle) == "number" then minimapAngle = addonDB.minimapAngle end
         PlaceMinimapButton()
         addonDB.indices = addonDB.indices or {}
+        if addonDB.hideOnMount == nil then addonDB.hideOnMount = false end
         preference = addonDB.source or "auto"
         if preference ~= "auto" and not adapters[preference] then preference = "auto" end
         CreateIndicator()
         Connect()
         SetSource(ChooseSource())
         Msg("Фрейм готов. /lazypix help — список команд.")
+    elseif event == "PLAYER_MOUNT_DISPLAY_CHANGED" or event == "PLAYER_ENTERING_WORLD"
+        or (event == "UNIT_AURA" and (...) == "player") then
+        RefreshMountVisibility()
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
         local unit, _, spellID = ...
         if unit == "player" and not editor
@@ -790,6 +856,11 @@ controller:SetScript("OnUpdate", function(_, dt)
         Connect()
         if not editor then SetSource(ChooseSource()) end
     end
+    mountElapsed = mountElapsed + dt
+    if mountElapsed >= 0.15 then
+        mountElapsed = 0
+        RefreshMountVisibility()
+    end
     if editor or not selected then return end
     elapsed = elapsed + dt
     if elapsed >= 0.2 then
@@ -810,7 +881,9 @@ SlashCmdList.LAZYPIX = function(msg)
         addonDB.source = preference
         SetSource(ChooseSource())
         Msg("Источник: " .. (selected or "не доступен") .. " (режим " .. preference .. ")")
-    elseif msg == "settings" or msg == "item next" or msg == "green" or msg == "orange" or msg == "status" then
+    elseif msg == "settings" then
+        ToggleSizePanel()
+    elseif msg == "item next" or msg == "green" or msg == "orange" or msg == "status" then
         if LazyPixHealthWidget and LazyPixHealthWidget.Command then LazyPixHealthWidget.Command(msg) end
     else
         Msg("Неизвестная команда. /lazypix help — список команд.")

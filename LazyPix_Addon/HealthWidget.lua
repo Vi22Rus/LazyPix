@@ -1,7 +1,7 @@
 -- LazyPix health consumable indicator + movement/target traffic light.
 -- Visual-only addon: never uses items or casts spells.
 local addon = CreateFrame("Frame")
-local db, root, itemButton, itemIcon, shade, circle, circleTexture, settings, healthShadeBar, colorIcon, healthThresholdCurve, curveThreshold
+local db, root, itemButton, itemIcon, shade, circle, circleTexture, healthShadeBar, colorIcon, healthThresholdCurve, curveThreshold
 local previewButton, previewTexture, previewLabel
 local preview, previewIndex = false, 1
 local available = {}
@@ -310,30 +310,25 @@ local function slider(parent, label, lo, hi, y, key, suffix)
     end
     bar:SetScript("OnValueChanged", function(_, v) refresh(v) end)
     refresh(db[key])
-end
-local function buildSettings()
-    settings = CreateFrame("Frame", "LazyPixHealthSettings", UIParent, "BackdropTemplate")
-    settings:SetSize(340, 355)
-    settings:SetPoint("CENTER")
-    settings:SetFrameStrata("DIALOG")
-    settings:SetMovable(true)
-    settings:EnableMouse(true)
-    settings:RegisterForDrag("LeftButton")
-    settings:SetScript("OnDragStart", function(self) self:StartMoving() end)
-    settings:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
-    if settings.SetBackdrop then
-        settings:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", edgeSize = 24, insets = {left=8,right=8,top=8,bottom=8} })
+    return function()
+        -- Refresh when the unified panel reopens (not a second settings window).
+        bar:SetValue(db[key])
+        refresh(db[key])
     end
-    local header = settings:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    header:SetPoint("TOP", 0, -18)
-    header:SetText("LazyPix - Settings / Настройки")
-    local close = CreateFrame("Button", nil, settings, "UIPanelCloseButton")
-    close:SetPoint("TOPRIGHT", -4, -4)
-    slider(settings, "1. Use when health is below / Использовать при здоровье ниже", 5, 15, -48, "hpThreshold", "%")
-    slider(settings, "2. Frame width / Ширина фрейма", 16, 36, -121, "width", " px")
-    slider(settings, "Frame height / Высота фрейма", 16, 36, -193, "height", " px")
-    slider(settings, "3. Circle diameter / Диаметр кружка", 10, 20, -265, "diameter", " px")
-    settings:Hide()
+end
+local function addSettingsControls(panel)
+    -- Setup.lua owns the only settings window. These controls reuse the
+    -- original saved fields, size ranges and layout/reposition functions.
+    if not db then ensureDB() end
+    local refreshers = {
+        slider(panel, "Хилпот: использовать при здоровье ниже", 5, 15, -257, "hpThreshold", "%"),
+        slider(panel, "Ширина фрейма хилпота", 16, 36, -332, "width", " px"),
+        slider(panel, "Высота фрейма хилпота", 16, 36, -407, "height", " px"),
+        slider(panel, "Диаметр светофора", 10, 20, -482, "diameter", " px"),
+    }
+    return function()
+        for _, fn in ipairs(refreshers) do fn() end
+    end
 end
 local function build()
     root = CreateFrame("Frame", "LazyPixHealthRoot", UIParent)
@@ -433,17 +428,9 @@ local function build()
     -- Masked circular color: WoW's circular portrait mask is an alpha texture.
     circleTexture:SetTexCoord(0, 1, 0, 1)
     circle:SetScript("OnClick", function(_, button)
-        -- Shift + right click opens settings; do not change traffic mode.
-        if button == "RightButton" and IsShiftKeyDown() then
-            if InCombatLockdown() then
-                if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cff7db9ffLazyPix:|r Settings cannot be opened in combat.") end
-                return
-            end
-            if settings then
-                if settings:IsShown() then settings:Hide() else settings:Show() end
-            end
-            return
-        end
+        -- The unified settings window is opened from the main rotation frame.
+        -- Do not let Shift+right-click change the traffic-light mode.
+        if button == "RightButton" and IsShiftKeyDown() then return end
         if button == "LeftButton" then db.trafficMode = "green"
         elseif button == "RightButton" then db.trafficMode = "orange"
         else return end
@@ -453,7 +440,6 @@ local function build()
         end
         update()
     end)
-    buildSettings()
     reposition()
 end
 local function setPreview(on)
@@ -466,10 +452,7 @@ end
 local function command(msg)
     if not root then return end
     msg = (msg or ""):lower():match("^%s*(.-)%s*$")
-    if msg == "settings" then
-        if InCombatLockdown() then return end
-        if settings:IsShown() then settings:Hide() else settings:Show() end
-    elseif msg == "item next" then
+    if msg == "item next" then
         if InCombatLockdown() then return end
         preview = true
         scanBags()
@@ -485,7 +468,7 @@ local function command(msg)
         if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage(s) end
     end
 end
-LazyPixHealthWidget = { SetPreview = setPreview, Command = command }
+LazyPixHealthWidget = { SetPreview = setPreview, Command = command, AddSettingsControls = addSettingsControls }
 addon:RegisterEvent("PLAYER_LOGIN")
 addon:RegisterEvent("PLAYER_STARTED_MOVING")
 addon:RegisterEvent("PLAYER_STOPPED_MOVING")
