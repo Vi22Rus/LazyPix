@@ -956,3 +956,6 @@ LazyG 0.8.30 TEST — независимое затемнение GCD
 **Откат:** к родительскому `main` коммиту до LP-0010, без удаления SavedVariables.
 **Обратная связь:** ожидается.
 **Следующая задача:** устранить ошибки по пользовательскому тесту WoW Forever и при необходимости уточнить, какие именно индикаторы скрывать на маунте.
+
+
+**Дополнение LP-0010 — 2026-12-04, проверка GitHub после публикации:** основной коммит [75d2f6157ea99e7140d464adaf63148d57f7f0aa](https://github.com/Vi22Rus/LazyPix/commit/75d2f6157ea99e7140d464adaf63148d57f7f0aa) опубликован в `main`. Проверены опубликованные `LazyPix_Addon/Setup.lua`, `LazyPix_Addon/HealthWidget.lua`, `LazyPix_Addon/LazyPix_Addon.toc`: присутствуют объединённая панель `LazyPixUnifiedSettings`, сохранение `hideOnMount`, общий API `AddSettingsControls`, версия 0.8.31; старый самостоятельный `LazyPixHealthSettings` отсутствует. Windows GitHub Actions [#47324838983](https://github.com/Vi22Rus/LazyPix/actions/runs/47324838983) завершился **success** для этого коммита, шаги `dotnet publish` и `upload-artifact` успешны; артефакт `LazyPix-Windows-DEV` ID `15837272765`. **Не является проверкой Lua!** Компиляция Lua и запуск в WoW Forever, монтирование/спешивание/такси и визуальное поведение новых ползунков **НЕ ПРОВЕРЕНЫ**. Пользовательский тест ожидается; версия остаётся `0.8.31 TEST`.
