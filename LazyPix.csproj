@@ -1,10 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <AssemblyName>LazyPix</AssemblyName>
-    <AssemblyTitle>LazyPix</AssemblyTitle>
-    <Description>LazyPix</Description>
-    <Product>LazyPix</Product>
+    <AssemblyName>mumble</AssemblyName>
+    <AssemblyTitle>mumble</AssemblyTitle>
+    <Description>mumble</Description>
+    <Product>mumble</Product>
     <Version>1.0.0</Version>
     <FileVersion>1.0.0.0</FileVersion>
     <TargetFramework>net10.0-windows</TargetFramework>
