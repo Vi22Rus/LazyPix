@@ -22,6 +22,7 @@ jobs:
           luac5.1 -p LazyPix_Addon/AutoConnect.lua
           luac5.1 -p LazyPix_Addon/ProtocolDiscovery.lua
           luac5.1 -p LazyPix_Addon/VisualCueBridge.lua
+          luac5.1 -p LazyPix_Addon/SealQueueBridge.lua
           luac5.1 -p LazyPix_Addon/KeybindDisplay.lua
           luac5.1 -p LazyPix_Addon/Setup.lua
           luac5.1 -p LazyPix_Addon/HealthWidget.lua
@@ -29,6 +30,7 @@ jobs:
           luac5.1 -p LazyPix_Addon/tests/protocol_recovery_test.lua
           luac5.1 -p LazyPix_Addon/tests/keybind_display_test.lua
           luac5.1 -p LazyPix_Addon/tests/visual_cue_bridge_test.lua
+          luac5.1 -p LazyPix_Addon/tests/seal_queue_bridge_test.lua
           luac5.1 -p LazyPix_Addon/tests/traffic_messages_test.lua
           luac5.1 -p LazyPix_Addon/tests/traffic_drag_settings_test.lua
       - name: Auto Connect integration mock
@@ -37,5 +39,6 @@ jobs:
           lua5.1 LazyPix_Addon/tests/protocol_recovery_test.lua
           lua5.1 LazyPix_Addon/tests/keybind_display_test.lua
           lua5.1 LazyPix_Addon/tests/visual_cue_bridge_test.lua
+          lua5.1 LazyPix_Addon/tests/seal_queue_bridge_test.lua
           lua5.1 LazyPix_Addon/tests/traffic_messages_test.lua
           lua5.1 LazyPix_Addon/tests/traffic_drag_settings_test.lua
