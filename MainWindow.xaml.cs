@@ -81,6 +81,9 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        // Use the launched executable filename for the visible window caption.
+        // This does not change the process identity or assembly metadata.
+        Title = System.IO.Path.GetFileNameWithoutExtension(Environment.ProcessPath ?? "LazyPix.exe");
         try { profiles = ProfileStore.Load(); } catch (Exception ex) { profiles = new(); EditorDialogs.Notice(this, L.T("Ошибка чтения профилей"), ex.Message); }
         // Legacy profiles did not store a class. Detect obvious English class names without
         // changing the profile file until the user saves an edit.
