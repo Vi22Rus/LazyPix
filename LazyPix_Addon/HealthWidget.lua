@@ -46,6 +46,27 @@ local function clamp(n, lo, hi)
     n = tonumber(n) or lo
     return math.max(lo, math.min(hi, math.floor(n + 0.5)))
 end
+-- Movement-casting mode messages: localized and colored like the signal.
+local function trafficModeMessage(mode)
+    local russian = type(GetLocale)=="function" and GetLocale()=="ruRU"
+    local label
+    if mode=="green" then
+        label=russian and "Каст на ходу выкл." or "Cast while moving OFF."
+        return "|cff22e34d"..label.."|r"
+    elseif mode=="orange" then
+        label=russian and "Каст на ходу вкл." or "Cast while moving ON."
+        return "|cffffa020"..label.."|r"
+    end
+end
+local function setTrafficMode(mode)
+    if mode~="green" and mode~="orange" then return end
+    db.trafficMode=mode
+    forceManualUntil=(GetTime() or 0)+2
+    local text=trafficModeMessage(mode)
+    if text and DEFAULT_CHAT_FRAME then
+        DEFAULT_CHAT_FRAME:AddMessage(text)
+    end
+end
 local function ensureDB()
     SonahRotationSetupDB = SonahRotationSetupDB or {}
     db = SonahRotationSetupDB
@@ -330,6 +351,27 @@ local function addSettingsControls(panel)
         for _, fn in ipairs(refreshers) do fn() end
     end
 end
+-- Shared drag handlers for the consumable frame and the traffic circle.
+-- The circle exists even if the player has no health potion/stone.
+local rootDragging = false
+local function startRootDrag()
+    if not IsShiftKeyDown() or InCombatLockdown() then return end
+    rootDragging = true
+    root:StartMoving()
+end
+local function stopRootDrag()
+    if not rootDragging then return end
+    rootDragging = false
+    root:StopMovingOrSizing()
+    if InCombatLockdown() then return end
+    local x, y = root:GetCenter()
+    local ux, uy = UIParent:GetCenter()
+    if x and y and ux and uy then
+        db.position = {x = x - ux, y = y - uy}
+        root:ClearAllPoints()
+        root:SetPoint("CENTER", UIParent, "CENTER", db.position.x, db.position.y)
+    end
+end
 local function build()
     root = CreateFrame("Frame", "LazyPixHealthRoot", UIParent)
     root:SetFrameStrata("HIGH")
@@ -365,20 +407,11 @@ local function build()
     healthShadeBar:SetValue(100)
     healthShadeBar:EnableMouse(false)
     healthShadeBar:Hide()
-    itemButton:SetScript("OnDragStart", function()
-        if IsShiftKeyDown() and not InCombatLockdown() then root:StartMoving() end
-    end)
-    itemButton:SetScript("OnDragStop", function()
-        if InCombatLockdown() then return end
-        root:StopMovingOrSizing()
-        local x, y = root:GetCenter()
-        local ux, uy = UIParent:GetCenter()
-        if x and y and ux and uy then
-            db.position = {x = x - ux, y = y - uy}
-            root:ClearAllPoints()
-            root:SetPoint("CENTER", UIParent, "CENTER", db.position.x, db.position.y)
-        end
-    end)
+    itemButton:SetScript("OnDragStart", startRootDrag)
+    itemButton:SetScript("OnDragStop", stopRootDrag)
+    -- Only observe the secure button's mouse-up; do not change its
+    -- registered secure left-button item action.
+    -- Settings now belong to the single main-frame panel; secure item button stays untouched.
     -- Non-secure preview overlay: only visible while Sonah setup is active.
     -- Never attach preview click handlers to the secure consumable button.
     previewButton = CreateFrame("Button", "LazyPixHealthPreview", root)
@@ -421,23 +454,25 @@ local function build()
     circle:EnableMouse(true)
     circle:SetFrameStrata("DIALOG")
     circle:SetFrameLevel(itemButton:GetFrameLevel() + 15)
-    circle:RegisterForClicks("LeftButtonUp", "RightButtonUp", "LeftButtonDown", "RightButtonDown")
+    -- Fire once per click, on button release; Down+Up caused double chat.
+    circle:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    -- Dragging the visible circle works when no consumable icon exists.
+    circle:RegisterForDrag("LeftButton")
+    circle:SetScript("OnDragStart", startRootDrag)
+    circle:SetScript("OnDragStop", stopRootDrag)
     circleTexture = circle:CreateTexture(nil, "ARTWORK")
     circleTexture:SetAllPoints()
     circleTexture:SetTexture("Interface\\AddOns\\LazyPix_Addon\\CircleGreen.tga")
     -- Masked circular color: WoW's circular portrait mask is an alpha texture.
     circleTexture:SetTexCoord(0, 1, 0, 1)
     circle:SetScript("OnClick", function(_, button)
-        -- The unified settings window is opened from the main rotation frame.
-        -- Do not let Shift+right-click change the traffic-light mode.
+        -- Shift+right does not change traffic mode; open settings from the main frame.
         if button == "RightButton" and IsShiftKeyDown() then return end
-        if button == "LeftButton" then db.trafficMode = "green"
-        elseif button == "RightButton" then db.trafficMode = "orange"
+        -- Shift + left button is reserved for moving the traffic circle.
+        if button == "LeftButton" and IsShiftKeyDown() then return end
+        if button == "LeftButton" then setTrafficMode("green")
+        elseif button == "RightButton" then setTrafficMode("orange")
         else return end
-        forceManualUntil = GetTime() + 2
-        if DEFAULT_CHAT_FRAME then
-            DEFAULT_CHAT_FRAME:AddMessage("|cff7db9ffLazyPix 0.8.2:|r circle click -> " .. db.trafficMode)
-        end
         update()
     end)
     reposition()
@@ -459,8 +494,7 @@ local function command(msg)
         if #available > 0 then previewIndex = previewIndex % #available + 1 end
         update()
     elseif msg == "green" or msg == "orange" then
-        db.trafficMode = msg
-        forceManualUntil = GetTime() + 2
+        setTrafficMode(msg)
         update()
     elseif msg == "status" then
         local speed = GetUnitSpeed and safeNumber(GetUnitSpeed("player"))

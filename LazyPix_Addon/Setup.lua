@@ -1,15 +1,18 @@
--- LazyPix 0.8.31 TEST - unified settings and optional mount visibility.
+-- LazyPix 0.8.50-dev - merged Auto Connect with unified settings and mount visibility.
 -- The recommendation is produced only by the source addon. LazyPix never casts spells.
 local controller = CreateFrame("Frame")
-local adapters = {}
-local preference = "auto"
 local selected, editor, index = nil, false, 1
+local auto = _G.LazyPixAutoConnect
+local keybinds = _G.LazyPixKeybindDisplay
+local recommendationElapsed, mountElapsed = 0, 0
 local entries = {}
-local elapsed, detectElapsed, mountElapsed = 0, 0, 0
-local startupElapsed, startupAnnounced = 0, false
-local indicator, icon, sizePanel
+local indicator, icon, sizePanel, keybindText
 local hasRecommendation = false
+local shownKeybind = nil
 local currentSpellID, lastTexture = nil, nil
+local inheritedDimmed = nil
+local inheritedCooldown = nil
+local greyOverlay = nil
 local visualElapsed, dimElapsed = 0, 0
 local cosmeticStart, COSMETIC_SECONDS = nil, 1.5
 -- Separate estimated GCD dimming; never reads or controls cosmeticStart/rim.
@@ -200,208 +203,40 @@ local function SpellbookSpells()
     return result
 end
 
--- Adapter contract: ready(), connect(callback), read() (optional).
--- Only LIVE recommendations come from rotation addons; editor spells do not.
-adapters.sonah = {
-    ready = function()
-        local s = _G.Sonah
-        return s and s.Engine and s.Engine.Current and s.Listen and s.Registry
-            and s.Registry.ActiveSpec and s.Registry.ActiveSpec()
-    end,
-    connect = function(push)
-        local s = _G.Sonah
-        if not s or not s.Listen then return false end
-        s:Listen("RECOMMENDATION", function(rec)
-            push("sonah", rec and rec.icon, rec and (rec.spellID or rec.spellId or rec.id))
-        end)
-        return true
-    end,
-    read = function()
-        local s = _G.Sonah
-        local rec = s and s.Engine and s.Engine.Current and s.Engine:Current()
-        return rec and rec.icon, rec and (rec.spellID or rec.spellId or rec.id)
-    end,
-}
-adapters.maxdps = {
-    ready = function()
-        local m = _G.MaxDps
-        return m and m.NextSpell and m.db and m.db.global and m.db.global.enabled ~= false
-    end,
-    read = function()
-        local m = _G.MaxDps
-        -- No other-addon event; read the last computed spell (no rotation evaluation).
-        return m and SpellTexture(m.Spell), m and m.Spell
-    end,
-}
--- Hekili can show the Primary or AOE display; each display has its own
--- published recommendation. Prefer the icon actually drawn by Hekili's UI
--- (including iconOverride) so our frame follows the player's visible rotation.
-local function HekiliIcon()
-    local h = _G.Hekili
-    if not h then return nil end
-    for _, name in ipairs({"Primary", "AOE"}) do
-        local frame = _G["HekiliDisplay" .. name]
-        if frame and frame.alpha and frame.alpha > 0 then
-            local button = frame.Buttons and frame.Buttons[1]
-            local texture = button and button.Texture
-            if button and button:IsShown() and texture and texture:IsShown() then
-                -- The returned texture may be a secret value: forward it as-is.
-                local output = h.Engine and h.Engine.Output
-                local stream = output and output[name]
-                local rec = stream and stream.recs and stream.recs[1]
-                return texture:GetTexture(), rec and rec.actionID
-            end
-        end
-    end
-    local output = h.Engine and h.Engine.Output
-    if not output then return nil end
-    -- If the display has not drawn yet, use the most recent published choice.
-    for _, name in ipairs({"Primary", "AOE"}) do
-        local stream = output[name]
-        local rec = stream and stream.count > 0 and stream.recs and stream.recs[1]
-        if rec then return rec.iconOverride or rec.texture, rec.actionID end
-    end
+-- All rotation protocol signatures live in ProtocolDiscovery.lua.
+-- No names of external rotation addons are required in the bridge.
+local function IsRussianLocale()
+    return type(GetLocale) == "function" and GetLocale() == "ruRU"
 end
-adapters.hekili = {
-    ready = function()
-        local h = _G.Hekili
-        return h and h.Engine and h.Engine.Subscribe and h.Engine.Output
-            and h.Engine.Output.Primary and h.Engine.settings and h.Engine.settings.enabled
-    end,
-    connect = function(push)
-        local engine = _G.Hekili and _G.Hekili.Engine
-        if not engine or not engine.Subscribe then return false end
-        -- Passive subscriptions: no extra Hekili rotation computations.
-        -- Polling below also covers a full subscriber list and late UI draws.
-        local function updated()
-            local texture, spellID = HekiliIcon()
-            push("hekili", texture, spellID)
-        end
-        local primary = engine.Subscribe("Primary", updated, true)
-        local aoe = engine.Subscribe("AOE", updated, true)
-        return primary or aoe
-    end,
-    read = HekiliIcon,
-}
-
-
--- JustAC (JustAssistedCombat) publishes its recommendation by rendering the
--- first button of its queue. Read only that completed UI result: calling
--- SpellQueue.GetCurrentSpellQueue() would evaluate its rotation a second time.
-local function JustACAddon()
-    if not LibStub then return nil end
-    local ace = LibStub("AceAddon-3.0", true)
-    return ace and ace.GetAddon and ace:GetAddon("JustAssistedCombat", true)
-end
-
-local function JustACIcon()
-    local a = JustACAddon()
-    if not a or a.isDisabledMode or not a.mainFrame or
-       not a.mainFrame:IsShown() then return nil end
-    local button = a.spellIcons and a.spellIcons[1]
-    local art = button and button.iconTexture
-    if not button or not button:IsShown() or
-       not art or not art:IsShown() then return nil end
-    -- JustAC's own WAIT placeholder is not a recommended ability.
-    if button.isWaitingSpell then return nil end
-    local id = button.spellID
-    if issecretvalue and issecretvalue(id) then id = nil end
-    -- Negative IDs represent items in JustAC, not spell cooldown IDs.
-    if type(id) ~= "number" or id <= 0 then id = nil end
-    -- The art is the actual rendered recommendation, including icon overrides.
-    return art:GetTexture(), id
-end
-
-adapters.justac = {
-    ready = function()
-        local a = JustACAddon()
-        return a and not a.isDisabledMode and a.mainFrame and a.spellIcons
-    end,
-    read = JustACIcon,
-}
-
-
--- Rotation Master: use its already-rendered first recommendation.
--- Never call its evaluator or force the addon to create a preview window.
--- Its Preview Spells setting must be enabled for a live icon to exist.
-local function RotationMasterIcon()
-    local a = _G.RotationMaster
-    local w = a and a.nextWindow
-    if not w or not w.active or not w.frame or not w.frame:IsShown()
-        or not w.icons or (w.count or 0) < 1 then return nil end
-    local button = w.icons[1]
-    local art = button and button.texture
-    if not button or button.sample or not button:IsShown()
-        or not art or not art:IsShown() then return nil end
-    local id = button.spellId
-    if issecretvalue and issecretvalue(id) then id = nil end
-    if type(id) ~= "number" or id <= 0 or button.itemId then id = nil end
-    return art:GetTexture(), id
-end
-
-adapters.rotationmaster = {
-    ready = function()
-        local a = _G.RotationMaster
-        return a and a.db and a.db.profile and a.nextWindow
-            and a.nextWindow.active and a.nextWindow.frame
-    end,
-    read = RotationMasterIcon,
-}
-
-local connected = {}
-local function ChooseSource()
-    if preference ~= "auto" then
-        local a = adapters[preference]
-        if a and a.ready() then return preference end
-        return nil
+local function ConnectionMessage()
+    local count, connected = 0, false
+    if auto and auto.ConnectionSummary then
+        count, connected = auto.ConnectionSummary()
     end
-    -- Predictable precedence when multiple engines are loaded; manual override available.
-    for _, name in ipairs({"sonah", "maxdps", "hekili", "justac", "rotationmaster"}) do
-        if adapters[name].ready() then return name end
-    end
-end
-local sourceOrder = {"sonah", "maxdps", "hekili", "justac", "rotationmaster"}
-local sourceNames = {sonah = "Sonah", maxdps = "MaxDPS", hekili = "Hekili", justac = "JustAC", rotationmaster = "RotationMaster"}
-local function AvailableSources()
-    local result = {}
-    for _, name in ipairs(sourceOrder) do
-        if adapters[name].ready() then result[#result + 1] = name end
-    end
-    return result
-end
-local function AnnounceSources()
-    local found = AvailableSources()
-    if #found == 0 then
-        Msg("Ротационные аддоны не обнаружены. Светофор и хилпот доступны.")
-        return
-    end
-    local names = {}
-    for _, name in ipairs(found) do names[#names + 1] = sourceNames[name] end
-    if #found > 1 then
-        Msg("Обнаружено несколько ротационных аддонов: " .. table.concat(names, ", ") .. ".")
-        if selected then
-            Msg("LazyPix использует: " .. sourceNames[selected] .. ". Для переключения: /lazypix source <sonah|maxdps|hekili|justac|rotationmaster>.")
-        else
-            Msg("Выбранный источник недоступен. /lazypix source auto или /lazypix source <sonah|maxdps|hekili|justac|rotationmaster>.")
-        end
+    if IsRussianLocale() then
+        Msg("Обнаружено ротационных аддонов: " .. count ..
+            ". Подключено к ротационному аддону: " ..
+            (connected and "да" or "нет") .. ".")
     else
-        if selected then
-            Msg("Обнаружен " .. names[1] .. ". LazyPix использует: " .. sourceNames[selected] .. ".")
-        else
-            Msg("Обнаружен " .. names[1] .. ", но выбранный источник недоступен. /lazypix source auto")
-        end
+        Msg("Rotation addons detected: " .. count ..
+            ". Connected to a rotation addon: " ..
+            (connected and "yes" or "no") .. ".")
     end
 end
 local function ShowHelp()
-    Msg("Команды LazyPix:")
-    Msg("/lazypix help — показать эту справку")
-    Msg("/lazypix on — включить настройку иконок; /lazypix off — выйти")
-    Msg("/lazypix source auto — автоматический выбор источника")
-    Msg("/lazypix source sonah|maxdps|hekili|justac|rotationmaster — выбрать источник вручную")
-    Msg("/lazypix status — состояние светофора и хилпота")
-    Msg("/lazypix settings — настройки; /lazypix item next — следующий предмет")
-    Msg("/lazypix green | orange — переключить цвет светофора")
-    Msg("Фрейм ротации: Shift+ЛКМ — переместить; Shift+ПКМ — все настройки")
+    if IsRussianLocale() then
+        Msg("/lazypix on — предпросмотр; /lazypix off — выйти")
+        Msg("/lazypix settings — настройки; /lazypix item next — следующий предмет")
+        Msg("/lazypix status — состояние индикаторов")
+        Msg("/lazypix green | orange — цвет индикатора")
+        Msg("Фрейм: Shift+ЛКМ — переместить; Shift+ПКМ — все настройки")
+    else
+        Msg("/lazypix on — preview; /lazypix off — exit preview")
+        Msg("/lazypix settings — settings; /lazypix item next — next item")
+        Msg("/lazypix status — indicator status")
+        Msg("/lazypix green | orange — indicator color")
+        Msg("Frame: Shift+Left Click — move; Shift+Right Click — all settings")
+    end
 end
 
 -- WoW Forever may mark combat-derived values as secret. Never branch, compare,
@@ -437,31 +272,35 @@ local function SetDimmed(dim)
     icon:SetDesaturated(dim)
     icon:SetVertexColor(dim and 0.55 or 1, dim and 0.55 or 1, dim and 0.55 or 1, 1)
 end
+-- Availability is owned by the source recommendation, not a local GCD timer.
 local function RefreshVisuals()
     if not icon or not indicator or editor or not indicator:IsShown() then return end
-    local now = GetTime()
-    local onCD, outOfRange = false, false
-    if ValidSpellID(currentSpellID) then
-        local cd = SpellCooldown(currentSpellID)
-        if cd and Public(cd.startTime) and Public(cd.duration) and
-            type(cd.startTime) == "number" and type(cd.duration) == "number" then
-            -- Avoid mistaking a short shared cooldown for a long ability cooldown.
-            -- This is independent of the purely cosmetic rim timer.
-            onCD = cd.startTime > 0 and cd.duration > LONG_COOLDOWN_MIN_SECONDS
-                and cd.startTime + cd.duration > now
-        end
-        if C_Spell and C_Spell.IsSpellInRange then
-            local range = C_Spell.IsSpellInRange(currentSpellID)
-            if Public(range) and range == false then outOfRange = true end
-        end
-    end
-    -- Independent availability feedback: never use cosmetic rim progress/state.
-    SetDimmed(now < gcdDimUntil or onCD or outOfRange or playerCasting or playerChanneling)
+    SetDimmed(inheritedDimmed == true)
+    if greyOverlay then greyOverlay:SetShown(inheritedCooldown == true) end
 end
-local function Draw(value, spellID)
+local currentPublishedKey=nil
+local function SetKeybind(spellID, publishedKey)
+    if not keybindText then return end
+    -- Prefer the exact key shown on the published source icon.
+    local key = Public(publishedKey) and type(publishedKey)=="string" and
+        publishedKey~="" and #publishedKey<=90 and publishedKey or nil
+    if not key then
+        key = keybinds and keybinds.Lookup and
+            keybinds.Lookup(spellID, selected == "P02" or selected == "P07" or selected == "P08") or nil
+    end
+    if type(key) ~= "string" then key = nil end
+    if shownKeybind == key then return end
+    shownKeybind = key
+    keybindText:SetText(key or "")
+end
+local function Draw(value, spellID, dimmed, cooldown, publishedKey)
     if not icon or editor then return end
     -- A protected spellID cannot be inspected or passed to our Lua comparisons.
     currentSpellID = ValidSpellID(spellID) and spellID or nil
+    currentPublishedKey = publishedKey
+    SetKeybind(currentSpellID, publishedKey)
+    inheritedDimmed = Public(dimmed) and type(dimmed) == "boolean" and dimmed or nil
+    inheritedCooldown = Public(cooldown) and type(cooldown) == "boolean" and cooldown or nil
     -- Value may be a protected texture handle. Forward it directly.
     if issecretvalue and issecretvalue(value) then
         icon:SetTexture(value)
@@ -474,6 +313,8 @@ local function Draw(value, spellID)
         RefreshMountVisibility()
     else
         icon:SetTexture(nil)
+        inheritedCooldown = nil
+        if greyOverlay then greyOverlay:Hide() end
         hasRecommendation = false
         RefreshMountVisibility()
         SetDimmed(false)
@@ -481,16 +322,8 @@ local function Draw(value, spellID)
     RefreshVisuals()
     UpdateCosmeticRim()
 end
-local function Push(name, value, spellID)
-    if selected == name and not editor then Draw(value, spellID) end
-end
-local function Connect()
-    for name, a in pairs(adapters) do
-        if a.connect and not connected[name] and a.ready() then
-            connected[name] = a.connect(Push) and true or false
-        end
-    end
-end
+-- No source callback or adapter connections in this experiment.
+-- Future Auto Connect must only call Draw after it verifies a real recommendation.
 local function ClampSize(value)
     value = tonumber(value) or FRAME_DEFAULT
     if value ~= value then return FRAME_DEFAULT end
@@ -502,6 +335,7 @@ local function SaveFrameSize(width, height)
     local w, h = ClampSize(width), ClampSize(height)
     addonDB.frameWidth, addonDB.frameHeight = w, h
     indicator:SetSize(w, h)
+    if keybindText then keybindText:SetWidth(w + 72) end
     if indicator.previewBorder then indicator.previewBorder:SetSize(w + 18, h + 18) end
 end
 
@@ -622,6 +456,20 @@ local function CreateIndicator()
     background:SetColorTexture(0, 0, 0, 0.75)
     icon = indicator:CreateTexture(nil, "ARTWORK")
     icon:SetAllPoints()
+    -- Text lives OUTSIDE the captured spell-icon pixels to protect Windows RGB.
+    keybindText = indicator:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    keybindText:SetPoint("BOTTOMRIGHT", indicator, "TOPRIGHT", 0, 4)
+    keybindText:SetWidth(addonDB.frameWidth + 72)
+    keybindText:SetHeight(16)
+    keybindText:SetJustifyH("RIGHT")
+    keybindText:SetTextColor(1, 1, 1, 1)
+    keybindText:SetShadowOffset(1, -1)
+    keybindText:SetText("")
+    -- Parent-authored cooldown state: grey film above the icon, not a clock.
+    greyOverlay = indicator:CreateTexture(nil, "OVERLAY", nil, 1)
+    greyOverlay:SetAllPoints(icon)
+    greyOverlay:SetColorTexture(0.12, 0.12, 0.12, 0.53)
+    greyOverlay:Hide()
     local border = indicator:CreateTexture(nil, "OVERLAY")
     border:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
     border:SetBlendMode("ADD")
@@ -706,7 +554,7 @@ local function CreateIndicator()
     end)
     indicator:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine("LazyPix: " .. (selected or "no source"))
+        GameTooltip:AddLine("LazyPix")
         GameTooltip:AddLine("Shift + ЛКМ — переместить", 0.8, 0.8, 0.8)
         GameTooltip:AddLine("Shift + ПКМ — все настройки", 0.8, 0.8, 0.8)
         GameTooltip:Show()
@@ -716,20 +564,19 @@ local function CreateIndicator()
     indicator:Hide() -- No recommendation at login: avoid an empty placeholder.
 end
 local function ReadCurrent()
-    local a = selected and adapters[selected]
-    if a and a.read then Draw(a.read()) else Draw(nil, nil) end
+    if not auto then Draw(nil, nil) return end
+    local texture, spellID, dimmed, cooldown, publishedKey = auto.Read()
+    selected = auto.GetActive()
+    Draw(texture, spellID, dimmed, cooldown, publishedKey)
 end
-local function SetSource(name)
-    if selected == name then return end
-    selected = name
-    if not editor then ReadCurrent() end
-end
+
 local function StopEditor(silent)
     if not editor then return end
     editor = false
     entries = {}
     if indicator then indicator.previewBorder:Hide() end
     SetDimmed(false)
+    if greyOverlay then greyOverlay:Hide() end
     if LazyPixHealthWidget then LazyPixHealthWidget.SetPreview(false) end
     ReadCurrent()
     RefreshMountVisibility()
@@ -739,7 +586,6 @@ end
 local function StartEditor()
     if InCombat() then Msg("Настройка доступна только вне боя.") return end
     if editor then return end
-    SetSource(ChooseSource())
     local list = SpellbookSpells()
     if #list == 0 then
         Msg("В книге заклинаний не найдены изученные активные способности.")
@@ -748,8 +594,12 @@ local function StartEditor()
     entries, editor = list, true
     index = math.max(1, math.min(#entries, tonumber(addonDB.indices.spellbook) or 1))
     -- Keep the decorative preview border hidden: it obscures ability icon pixels.
-    RefreshMountVisibility() -- Mount setting also applies to the spellbook preview.
+    RefreshMountVisibility() -- Preview honours mount-hide option.
     currentSpellID = nil
+    currentPublishedKey=nil
+    SetKeybind(nil)
+    inheritedCooldown = nil
+    if greyOverlay then greyOverlay:Hide() end
     SetDimmed(false)
     icon:SetTexture(entries[index].icon)
     UpdateCosmeticRim()
@@ -758,11 +608,18 @@ local function StartEditor()
 end
 
 controller:RegisterEvent("PLAYER_LOGIN")
+controller:RegisterEvent("PLAYER_ENTERING_WORLD")
+controller:RegisterEvent("UPDATE_BINDINGS")
+controller:RegisterEvent("ACTIONBAR_SLOT_CHANGED")
+controller:RegisterEvent("ACTIONBAR_PAGE_CHANGED")
+controller:RegisterEvent("UPDATE_BONUS_ACTIONBAR")
+controller:RegisterEvent("UPDATE_OVERRIDE_ACTIONBAR")
+controller:RegisterEvent("UPDATE_VEHICLE_ACTIONBAR")
+controller:RegisterEvent("SPELLS_CHANGED")
 controller:RegisterEvent("ADDON_LOADED")
 controller:RegisterEvent("PLAYER_REGEN_DISABLED")
 controller:RegisterEvent("PLAYER_MOUNT_DISPLAY_CHANGED")
 controller:RegisterEvent("UNIT_AURA")
-controller:RegisterEvent("PLAYER_ENTERING_WORLD")
 controller:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
 controller:RegisterEvent("UNIT_SPELLCAST_START")
 controller:RegisterEvent("UNIT_SPELLCAST_STOP")
@@ -772,6 +629,7 @@ controller:RegisterEvent("UNIT_SPELLCAST_INTERRUPTED")
 controller:RegisterEvent("UNIT_SPELLCAST_CHANNEL_START")
 controller:RegisterEvent("UNIT_SPELLCAST_CHANNEL_STOP")
 controller:SetScript("OnEvent", function(_, event, ...)
+    if keybinds and keybinds.OnEvent then keybinds.OnEvent(event) end
     if event == "PLAYER_LOGIN" then
         SonahRotationSetupDB = SonahRotationSetupDB or {}
         addonDB = SonahRotationSetupDB -- keep earlier saved-variable name for upgrades
@@ -779,27 +637,28 @@ controller:SetScript("OnEvent", function(_, event, ...)
         PlaceMinimapButton()
         addonDB.indices = addonDB.indices or {}
         if addonDB.hideOnMount == nil then addonDB.hideOnMount = false end
-        preference = addonDB.source or "auto"
-        if preference ~= "auto" and not adapters[preference] then preference = "auto" end
         CreateIndicator()
-        Connect()
-        SetSource(ChooseSource())
-        Msg("Фрейм готов. /lazypix help — список команд.")
-    elseif event == "PLAYER_MOUNT_DISPLAY_CHANGED" or event == "PLAYER_ENTERING_WORLD"
+        if auto then
+            auto.SetOnChange(function() if not editor then ReadCurrent() end end)
+            auto.Scan()
+            -- Legacy manual selection is intentionally ignored; always auto-select.
+            auto.SetPreferred("auto")
+        end
+        ReadCurrent()
+        ConnectionMessage()
+    elseif event == "ADDON_LOADED" then
+        if auto then auto.OnAddonLoaded(...) end
+    elseif event == "PLAYER_ENTERING_WORLD" or event == "UPDATE_BINDINGS" or
+        event == "ACTIONBAR_SLOT_CHANGED" or event == "ACTIONBAR_PAGE_CHANGED" or
+        event == "UPDATE_BONUS_ACTIONBAR" or event == "UPDATE_OVERRIDE_ACTIONBAR" or
+        event == "UPDATE_VEHICLE_ACTIONBAR" or event == "SPELLS_CHANGED" then
+        if addonDB and not editor then SetKeybind(currentSpellID, currentPublishedKey) end
+        RefreshMountVisibility()
+    elseif event == "PLAYER_MOUNT_DISPLAY_CHANGED"
         or (event == "UNIT_AURA" and (...) == "player") then
         RefreshMountVisibility()
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
-        local unit, _, spellID = ...
-        if unit == "player" and not editor
-            and (not Public(spellID) or not NO_VISUAL_GCD_SPELLS[spellID]) then
-            local now = GetTime()
-            -- Two independent consumers of the cast event.  The cosmetic rim
-            -- is never consulted by dimming (and vice versa).
-            cosmeticStart = now
-            gcdDimUntil = now + GCD_DIM_SECONDS
-            UpdateCosmeticRim()
-            RefreshVisuals()
-        end
+        -- No synthetic GCD/rim: source display is authoritative.
     elseif event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_STOP"
         or event == "UNIT_SPELLCAST_FAILED" or event == "UNIT_SPELLCAST_FAILED_QUIET"
         or event == "UNIT_SPELLCAST_INTERRUPTED"
@@ -820,28 +679,28 @@ controller:SetScript("OnEvent", function(_, event, ...)
     elseif event == "PLAYER_REGEN_DISABLED" then
         StopEditor(true)
         if sizePanel then sizePanel:Hide() end
-    elseif event == "ADDON_LOADED" and addonDB then
-        Connect()
     end
 end)
 controller:SetScript("OnUpdate", function(_, dt)
     if not addonDB then return end
-    -- Wait briefly until other rotation addons finish their own startup.
-    -- Announce once per login, not on every periodic source check.
-    if not startupAnnounced then
-        startupElapsed = startupElapsed + dt
-        if startupElapsed >= 2 then
-            startupAnnounced = true
-            Connect()
-            SetSource(ChooseSource())
-            AnnounceSources()
-        end
-    end
     -- Cosmetic progress has its own update path; it never controls dimming.
     visualElapsed = visualElapsed + dt
     if visualElapsed >= 0.05 then
         visualElapsed = 0
         UpdateCosmeticRim()
+    end
+    if auto then auto.Tick() end
+    mountElapsed = mountElapsed + dt
+    if mountElapsed >= 0.15 then
+        mountElapsed = 0
+        RefreshMountVisibility()
+    end
+    if not editor then
+        recommendationElapsed = recommendationElapsed + dt
+        if recommendationElapsed >= 0.2 then
+            recommendationElapsed = 0
+            ReadCurrent()
+        end
     end
     if not editor and indicator and indicator:IsShown() then
         dimElapsed = dimElapsed + dt
@@ -849,23 +708,6 @@ controller:SetScript("OnUpdate", function(_, dt)
             dimElapsed = 0
             RefreshVisuals()
         end
-    end
-    detectElapsed = detectElapsed + dt
-    if detectElapsed >= 1 then
-        detectElapsed = 0
-        Connect()
-        if not editor then SetSource(ChooseSource()) end
-    end
-    mountElapsed = mountElapsed + dt
-    if mountElapsed >= 0.15 then
-        mountElapsed = 0
-        RefreshMountVisibility()
-    end
-    if editor or not selected then return end
-    elapsed = elapsed + dt
-    if elapsed >= 0.2 then
-        elapsed = 0
-        ReadCurrent()
     end
 end)
 
@@ -875,18 +717,12 @@ SlashCmdList.LAZYPIX = function(msg)
     if msg == "help" or msg == "" then ShowHelp()
     elseif msg == "on" then StartEditor()
     elseif msg == "off" then StopEditor()
-    elseif msg == "source auto" or msg == "source sonah" or msg == "source maxdps" or msg == "source hekili" or msg == "source justac" or msg == "source rotationmaster" then
-        StopEditor(true)
-        preference = msg:match("^source (.+)$")
-        addonDB.source = preference
-        SetSource(ChooseSource())
-        Msg("Источник: " .. (selected or "не доступен") .. " (режим " .. preference .. ")")
     elseif msg == "settings" then
         ToggleSizePanel()
     elseif msg == "item next" or msg == "green" or msg == "orange" or msg == "status" then
         if LazyPixHealthWidget and LazyPixHealthWidget.Command then LazyPixHealthWidget.Command(msg) end
     else
-        Msg("Неизвестная команда. /lazypix help — список команд.")
+        Msg(IsRussianLocale() and "Неизвестная команда. /lazypix help — список команд." or "Unknown command. /lazypix help — command list.")
     end
 end
 

@@ -1,8 +1,12 @@
 ## Interface: 16001
 ## Title: LazyPix
-## Notes: LazyPix - universal rotation frame (Sonah / MaxDPS / Hekili)
-## Version: 0.8.31
-## OptionalDeps: Sonah, MaxDps, Hekili, JustAssistedCombat, RotationMaster
+## Notes: Anonymous Auto Connect with published rotation icons and keybindings
+## Version: 0.8.50-dev
 ## SavedVariablesPerCharacter: SonahRotationSetupDB
+AutoConnect.lua
+ProtocolDiscovery.lua
+VisualCueBridge.lua
+SealQueueBridge.lua
+KeybindDisplay.lua
 Setup.lua
 HealthWidget.lua
