@@ -147,8 +147,9 @@ function Bridge.Read()
     if not visualMatch(f,id) then return nil end
     local tex=field(f,"tex")
     local art=call(tex,"GetTexture")
-    -- Secret textures are forwarded unchanged to Blizzard SetTexture.
-    -- Do not branch on their contents.
+    -- Never claim a ready recommendation if its icon has not rendered.
+    -- A protected texture is passed through untouched, without comparing it.
+    if public(art) and art==nil then return nil end
     local dim=tintStatus(tex)
     if dim==nil then dim=visibleWaiting(f) end
     if dim==false and visibleWaiting(f) then dim=true end
